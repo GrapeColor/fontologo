@@ -39,6 +39,8 @@
   --hover: #393939;
   --canvas-stage: #1d1d1d;
   --canvas-dot: #3c3c3c;
+  --checker-dark: #595959;
+  --checker-light: #6b6b6b;
   --focus: var(--accent);
   --slider: #f5a45b;
   --error: #ffa99a;
