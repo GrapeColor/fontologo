@@ -28,6 +28,7 @@ const paints = createPaintEditor(() => {
 });
 
 const theme = find('theme');
+const themeColor = document.querySelector('meta[name="theme-color"]');
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 let preferredTheme;
 
@@ -41,6 +42,7 @@ function applyTheme() {
   const activeTheme = preferredTheme ?? system;
   const dark = activeTheme === 'dark';
   document.documentElement.dataset.theme = activeTheme;
+  themeColor.content = dark ? '#252525' : '#fffefa';
   theme.setAttribute('aria-pressed', String(dark));
   theme.title = dark ? 'ライトテーマに切り替え' : 'ダークテーマに切り替え';
 }
@@ -450,3 +452,9 @@ form.addEventListener('submit', async (event) => {
 
 new ResizeObserver(scheduleRender).observe(viewport);
 refreshSource();
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register(new URL('./sw.js', import.meta.url)).catch((error) => {
+    console.warn('Service worker registration failed', error);
+  });
+}

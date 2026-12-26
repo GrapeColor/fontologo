@@ -1,0 +1,64 @@
+const scope = self.registration.scope;
+const cachePrefix = 'fontologo:' + scope + ':';
+const cacheName = cachePrefix + 'v1';
+const indexUrl = new URL('index.html', scope).href;
+const appFiles = new Set([
+  'app.js',
+  'fonts.js',
+  'render.js',
+  'paint-editor.js',
+  'styles.css',
+  'manifest.webmanifest',
+  'icon.svg',
+  'icons/icon-180.png',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+].map((path) => new URL(path, scope).href));
+
+self.addEventListener('install', (event) => {
+  const requests = [indexUrl, ...appFiles].map((url) => new Request(url, { cache: 'reload' }));
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    const oldCaches = names.filter((name) => name.startsWith(cachePrefix) && name !== cacheName);
+    await Promise.all(oldCaches.map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  if (request.mode === 'navigate') {
+    const url = new URL(request.url);
+    url.search = '';
+    if (url.href === scope || url.href === indexUrl) {
+      event.respondWith(fetchWithOfflineFallback(request, indexUrl));
+    }
+  } else if (appFiles.has(request.url)) {
+    event.respondWith(fetchWithOfflineFallback(request, request.url));
+  }
+});
+
+async function fetchWithOfflineFallback(request, cacheKey) {
+  let response;
+  try {
+    response = await fetch(request);
+  } catch {
+    return (await caches.match(cacheKey, { cacheName })) ?? Response.error();
+  }
+
+  if (response.ok && !response.redirected) {
+    try {
+      const cache = await caches.open(cacheName);
+      await cache.put(cacheKey, response.clone());
+    } catch (error) {
+      console.warn('Could not cache app resource', error);
+    }
+  }
+  return response;
+}
