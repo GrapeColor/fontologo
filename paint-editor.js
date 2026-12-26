@@ -5,7 +5,7 @@ const presets = {
 
 function presetPaint(colors) {
   return {
-    angle: 90,
+    angle: 180,
     stops: colors.map((hex, index) => ({
       hex,
       alpha: 1,
@@ -52,7 +52,7 @@ export function createPaintEditor(onApply) {
   function reset() {
     for (const button of buttons) {
       const paint = {
-        angle: 90,
+        angle: 180,
         stops: [{ hex: button.dataset.hex, alpha: Number(button.dataset.alpha) / 100, position: 0 }],
       };
       paintByTarget.set(button.dataset.paint, paint);
