@@ -320,7 +320,7 @@ button:disabled { cursor: wait; opacity: .65; }
 .panel:last-child { border-bottom: 0; padding-bottom: 0; }
 .panel h3, .strong { font-size: 13px; font-weight: 700; }
 .split { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.unit.font-size { width: 105px; }
+.unit.font-size, .unit.text-offset { width: 105px; }
 .paint-row > span { flex: none; }
 .paint-button {
   display: flex;
@@ -399,18 +399,22 @@ button:disabled { cursor: wait; opacity: .65; }
 }
 .segments input:focus-visible + span { outline: 2px solid var(--focus); }
 .segments.source label, .segments.source span { flex: 1; }
-.segments .align-icon {
-  width: 31px;
-  height: 24px;
+.segments.align { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.segments.align span:not(.sr-only) {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 2px;
+  font-size: 11px;
+}
+.align-icon {
+  min-height: 24px;
   display: flex;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
   gap: 3px;
 }
-.align-icon.left { align-items: flex-start; }
-.align-icon.center { align-items: center; }
-.align-icon.right { align-items: flex-end; }
-.align-icon::before, .align-icon::after {
+.align-icon:empty::before, .align-icon:empty::after {
   content: "";
   display: block;
   width: 13px;
@@ -418,7 +422,9 @@ button:disabled { cursor: wait; opacity: .65; }
   background: currentColor;
   border-radius: 1px;
 }
-.align-icon::after { width: 8px; }
+.align-icon:empty::after { width: 8px; }
+.align-icon.left::after { transform: translateX(-2.5px); }
+.align-icon.right::after { transform: translateX(2.5px); }
 
 textarea, select, input[type="text"], input[type="file"], .unit, .color-control {
   width: 100%;

@@ -3,6 +3,9 @@ const fitPadding = 1;
 const measurement = document.createElement('canvas').getContext('2d');
 const effectCanvas = document.createElement('canvas');
 let blurredMaskCanvas;
+const graphemes = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  : null;
 
 function textEffects({ outline, shadow }) {
   const effects = [];
@@ -26,11 +29,50 @@ function effectMargins(effects, stretch) {
   return margins;
 }
 
+function measureLine(content, tracking) {
+  measurement.letterSpacing = `${tracking}px`;
+  const metrics = measurement.measureText(content);
+  const left = -metrics.actualBoundingBoxLeft;
+  return {
+    left,
+    lineWidth: Math.max(0, metrics.actualBoundingBoxRight - left),
+    ascent: metrics.actualBoundingBoxAscent,
+    descent: metrics.actualBoundingBoxDescent,
+  };
+}
+
+function expandLine(line, targetWidth) {
+  if (!line.hasInk || line.lineWidth >= targetWidth) return line;
+  const text = line.content.trim();
+  const characterCount = [...(graphemes ? graphemes.segment(text) : text)].length;
+  if (characterCount < 2) return line;
+
+  const gap = targetWidth - line.lineWidth;
+  const extra = gap / (characterCount - 1);
+  const measured = measureLine(line.content, line.tracking + extra);
+  if (Math.abs(measured.lineWidth - targetWidth) < 0.02) {
+    return { ...line, ...measured, tracking: line.tracking + extra };
+  }
+
+  const probe = Math.max(1, extra);
+  const next = measureLine(line.content, line.tracking + extra + probe);
+  const widthPerPixel = (next.lineWidth - measured.lineWidth) / probe;
+  if (widthPerPixel <= 0) return line;
+
+  const correction = extra + (targetWidth - measured.lineWidth) / widthPerPixel;
+  if (correction <= 0) return line;
+
+  const tracking = line.tracking + correction;
+  const adjusted = measureLine(line.content, tracking);
+  return { ...line, ...adjusted, tracking };
+}
+
 function layout(design) {
   const { width, height, font, text, style, weight, spacing, lineHeight, stretch, align } = design;
   const fontSize = design.fontSize ?? autoFontSize;
   const fontSpec = `${style} ${weight} ${fontSize}px ${font.family}`;
-  const letterSpacing = `${spacing * fontSize}px`;
+  const tracking = spacing * fontSize;
+  const letterSpacing = `${tracking}px`;
   measurement.font = fontSpec;
   measurement.textAlign = 'left';
   measurement.textBaseline = 'alphabetic';
@@ -42,41 +84,67 @@ function layout(design) {
     .replace(/\t/g, '    ')
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '\ufffd');
   const fontMetrics = measurement.measureText('Hg');
+  const alignBySpacing = align === 'justify-spacing';
+  const alignByCompression = align === 'justify-compress';
+  const justified = alignBySpacing || alignByCompression || align === 'justify-stretch';
+  let lines = cleanText.split('\n').map((content, index) => {
+    const metrics = measureLine(content, tracking);
+    const hasText = Boolean(content.trim());
+    const ascent = hasText ? metrics.ascent : fontMetrics.actualBoundingBoxAscent;
+    const descent = hasText ? metrics.descent : fontMetrics.actualBoundingBoxDescent;
+    return {
+      content,
+      baseline: index * lineHeight * fontSize,
+      left: metrics.left,
+      lineWidth: metrics.lineWidth,
+      ascent,
+      descent,
+      hasInk: hasText && metrics.lineWidth > 0 && ascent + descent > 0,
+      tracking,
+      horizontalScale: 1,
+    };
+  });
+
+  if (justified) {
+    let targetWidth = alignByCompression ? Infinity : 0;
+    for (const line of lines) {
+      if (!line.hasInk) continue;
+      targetWidth = alignByCompression
+        ? Math.min(targetWidth, line.lineWidth)
+        : Math.max(targetWidth, line.lineWidth);
+    }
+    lines = lines.map((line) => {
+      if (!line.hasInk) return line;
+      if (alignBySpacing) return expandLine(line, targetWidth);
+      return { ...line, horizontalScale: targetWidth / line.lineWidth };
+    });
+  }
+
   let blockWidth = 0;
   let top = Infinity;
   let bottom = -Infinity;
   let inkWidth = 0;
   let inkTop = Infinity;
   let inkBottom = -Infinity;
-  const lines = cleanText.split('\n').map((content, index) => {
-    const metrics = measurement.measureText(content);
-    const baseline = index * lineHeight * fontSize;
-    const left = -metrics.actualBoundingBoxLeft;
-    const right = metrics.actualBoundingBoxRight;
-    const lineWidth = Math.max(0, right - left);
-    const hasText = Boolean(content.trim());
-    const ascent = hasText
-      ? metrics.actualBoundingBoxAscent
-      : fontMetrics.actualBoundingBoxAscent;
-    const descent = hasText
-      ? metrics.actualBoundingBoxDescent
-      : fontMetrics.actualBoundingBoxDescent;
-
-    blockWidth = Math.max(blockWidth, lineWidth);
+  let widestScale = 1;
+  for (const { ascent, descent, baseline, lineWidth, horizontalScale, hasInk } of lines) {
+    const width = lineWidth * horizontalScale;
+    if (!justified || hasInk) blockWidth = Math.max(blockWidth, width);
     top = Math.min(top, baseline - ascent);
     bottom = Math.max(bottom, baseline + descent);
-    if (hasText && lineWidth > 0 && ascent + descent > 0) {
-      inkWidth = Math.max(inkWidth, lineWidth);
+    if (hasInk) {
+      inkWidth = Math.max(inkWidth, width);
       inkTop = Math.min(inkTop, baseline - ascent);
       inkBottom = Math.max(inkBottom, baseline + descent);
+      widestScale = Math.max(widestScale, horizontalScale);
     }
-    return { content, baseline, left, lineWidth };
-  });
+  }
 
   const ink = inkWidth > 0 ? { width: inkWidth, height: inkBottom - inkTop } : null;
   const fitted = design.fittedScale !== undefined && ink;
   const effects = ink ? textEffects(design) : [];
-  const margins = effectMargins(effects, stretch);
+  const effectStretch = stretch * widestScale;
+  const margins = effectMargins(effects, effectStretch);
   const extraWidth = margins.left + margins.right;
   const extraHeight = margins.top + margins.bottom;
   let scale = 1;
@@ -91,13 +159,13 @@ function layout(design) {
     );
   }
   const scaleX = scale * stretch;
-  const alignment = { left: 0, center: 0.5, right: 1 }[align];
+  const alignment = align === 'left' ? 0 : align === 'right' ? 1 : 0.5;
   const inset = fitted ? fitPadding : width * 0.1;
   const offsetX = inset + margins.left
     + alignment * (width - 2 * inset - extraWidth - blockWidth * scaleX);
   const blockHeight = (fitted ? ink.height : bottom - top) * scale;
   const offsetY = (height - blockHeight - extraHeight) / 2
-    + margins.top - (fitted ? inkTop : top) * scale;
+    + margins.top - (fitted ? inkTop : top) * scale + (design.textOffsetY ?? 0);
 
   return {
     fontSize,
@@ -109,6 +177,7 @@ function layout(design) {
     scale,
     ink,
     effects,
+    effectStretch,
     extraWidth,
     extraHeight,
     inkBounds: {
@@ -117,10 +186,12 @@ function layout(design) {
       top: offsetY + inkTop * scale,
       bottom: offsetY + inkBottom * scale,
     },
-    lines: lines.map(({ content, baseline, left, lineWidth }) => ({
+    lines: lines.map(({ content, baseline, left, lineWidth, horizontalScale, tracking }) => ({
       content,
-      x: alignment * (blockWidth - lineWidth) - left,
+      x: alignment * (blockWidth / horizontalScale - lineWidth) - left,
       y: baseline,
+      horizontalScale,
+      letterSpacing: `${tracking}px`,
     })),
   };
 }
@@ -181,8 +252,8 @@ function canvasGradient(ctx, paint, line) {
 }
 
 function effectBounds(geometry, effect) {
-  const { inkBounds, scaleX, scale } = geometry;
-  const horizontal = effect.size * scaleX / scale;
+  const { inkBounds, effectStretch } = geometry;
+  const horizontal = effect.size * effectStretch;
   return {
     left: inkBounds.left + effect.offsetX - horizontal,
     right: inkBounds.right + effect.offsetX + horizontal,
@@ -191,22 +262,34 @@ function effectBounds(geometry, effect) {
   };
 }
 
-function paintText(ctx, geometry, color, fill, strokeWidth, line) {
-  const { fontSpec, letterSpacing, offsetX, offsetY, scaleX, scale, lines } = geometry;
+function paintText(ctx, geometry, color, fill, strokeWidth, gradientBounds) {
+  const { fontSpec, offsetX, offsetY, scaleX, scale, lines } = geometry;
   ctx.translate(offsetX, offsetY);
   ctx.scale(scaleX, scale);
-  ctx.fillStyle = line ? canvasGradient(ctx, color, line) : color;
+  ctx.fillStyle = gradientBounds
+    ? canvasGradient(ctx, color, textGradientLine(geometry, gradientBounds, color.angle))
+    : color;
   ctx.strokeStyle = ctx.fillStyle;
   ctx.lineJoin = 'round';
   if (strokeWidth) ctx.lineWidth = strokeWidth / scale;
   ctx.font = fontSpec;
-  ctx.letterSpacing = letterSpacing;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.direction = 'ltr';
-  for (const { content, x, y } of lines) {
+  for (const { content, x, y, horizontalScale, letterSpacing } of lines) {
+    const scaled = horizontalScale !== 1;
+    if (scaled) {
+      ctx.save();
+      ctx.scale(horizontalScale, 1);
+      if (gradientBounds) {
+        const lineGeometry = { ...geometry, scaleX: scaleX * horizontalScale };
+        ctx.fillStyle = canvasGradient(ctx, color, textGradientLine(lineGeometry, gradientBounds, color.angle));
+      }
+    }
+    ctx.letterSpacing = letterSpacing;
     if (strokeWidth) ctx.strokeText(content, x, y);
     if (fill) ctx.fillText(content, x, y);
+    if (scaled) ctx.restore();
   }
 }
 
@@ -306,8 +389,7 @@ export function drawLogo(canvas, design) {
   const foregroundSolid = foreground.stops.length === 1 ? foreground.stops[0] : null;
   ctx.globalAlpha = foregroundSolid?.alpha ?? 1;
   const textBounds = geometry.ink ? geometry.inkBounds : artboard;
-  const line = foregroundSolid ? null : textGradientLine(geometry, textBounds, foreground.angle);
-  paintText(ctx, geometry, foregroundSolid?.hex ?? foreground, true, 0, line);
+  paintText(ctx, geometry, foregroundSolid?.hex ?? foreground, true, 0, foregroundSolid ? null : textBounds);
   ctx.restore();
 }
 
@@ -339,11 +421,6 @@ export function createLogoSvg(design) {
   const { fontSize, letterSpacing, offsetX, offsetY, scaleX, scale, lines, effects } = geometry;
   const fontCss = font.css ? `  <style>${escapeXml(font.css)}</style>\n` : '';
   const transform = `translate(${coordinate(offsetX)} ${coordinate(offsetY)}) scale(${coordinate(scaleX)} ${coordinate(scale)})`;
-  const textLines = lines
-    .filter(({ content }) => content)
-    .map(({ content, x, y }) => `    <text xml:space="preserve" style="white-space: pre" x="${coordinate(x)}" y="${coordinate(y)}">${escapeXml(content)}</text>`)
-    .join('\n');
-
   const typography = `font-family="${escapeXml(font.family)}" font-style="${style}" font-weight="${weight}" font-size="${fontSize}" letter-spacing="${letterSpacing}"`;
   const artboard = { left: 0, top: 0, right: width, bottom: height };
   const textBounds = geometry.ink ? geometry.inkBounds : artboard;
@@ -359,6 +436,21 @@ export function createLogoSvg(design) {
 
   const backgroundFill = svgFill(background, 'paint-background', () => gradientLine(artboard, background.angle));
   const foregroundFill = svgFill(foreground, 'paint-foreground', () => textGradientLine(geometry, textBounds, foreground.angle));
+  const scaledGradient = foreground.stops.length > 1 && lines.some(line => line.horizontalScale !== 1);
+  const textLines = lines
+    .filter(({ content }) => content)
+    .map(({ content, x, y, horizontalScale, letterSpacing: lineSpacing }, index) => {
+      const spacing = lineSpacing === letterSpacing ? '' : ` letter-spacing="${lineSpacing}"`;
+      const transform = horizontalScale === 1 ? '' : ` transform="scale(${coordinate(horizontalScale)} 1)"`;
+      let fill = '';
+      if (scaledGradient && horizontalScale !== 1) {
+        const id = `paint-line-${index}`;
+        definitions.push(`    <linearGradient id="${id}" href="#paint-foreground" gradientTransform="scale(${coordinate(1 / horizontalScale)} 1)"/>\n`);
+        fill = `; fill: var(--line-paint, url(#${id}))`;
+      }
+      return `    <text xml:space="preserve" style="white-space: pre${fill}" x="${coordinate(x)}" y="${coordinate(y)}"${spacing}${transform}>${escapeXml(content)}</text>`;
+    })
+    .join('\n');
   const filters = effects.map((effect, index) => {
     if (!effect.blur) return '';
     const halo = Math.ceil(3 * effect.blur) + 2;
@@ -375,7 +467,9 @@ export function createLogoSvg(design) {
     const stroke = effect.size
       ? ` stroke="${color}" stroke-width="${coordinate(2 * effect.size / scale)}" stroke-linejoin="round"`
       : '';
-    const shape = `<use href="#logo-text" transform="${offset} ${transform}" fill="${effect.fill ? color : 'none'}"${stroke}/>`;
+    const fillColor = effect.fill ? color : 'none';
+    const paintOverride = scaledGradient ? ` style="--line-paint:${fillColor}"` : '';
+    const shape = `<use href="#logo-text" transform="${offset} ${transform}" fill="${fillColor}"${stroke}${paintOverride}/>`;
     if (solid) {
       return `  <g opacity="${solid.alpha}"${filter}>
     ${shape}

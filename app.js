@@ -101,6 +101,7 @@ function readDesign() {
   return {
     text: fields.text.value,
     align: fields.align.value,
+    textOffsetY: readNumber('textOffsetY'),
     weight: Number(fields.weight.value),
     style: fields.style.value,
     fontSize: fields.fontSize.value ? readNumber('fontSize') : undefined,
@@ -353,7 +354,8 @@ find('zoom-in').addEventListener('click', () => setZoom(displayedZoom * 1.25));
 find('zoom-out').addEventListener('click', () => setZoom(Math.max(minZoom, displayedZoom / 1.25)));
 find('fit').addEventListener('click', () => setZoom(null));
 fitTextButton.addEventListener('click', () => {
-  const fitted = fitLogoToText(readDesign());
+  const design = readDesign();
+  const fitted = fitLogoToText(design);
   if (!fitted) {
     report(exportStatus, '描画するテキストを入力してください。', true);
     return;
@@ -364,8 +366,11 @@ fitTextButton.addEventListener('click', () => {
   }
   fields.width.value = fitted.width;
   fields.height.value = fitted.height;
+  fields.textOffsetY.value = 0;
   fittedScale = fitted.scale;
-  report(exportStatus, '幅と高さを文字に合わせました。');
+  report(exportStatus, design.textOffsetY === 0
+    ? '幅と高さを文字に合わせました。'
+    : '幅と高さを文字に合わせ、縦方向のオフセットを 0 px に戻しました。');
   report(status, '');
   setZoom(null);
 });
