@@ -1,12 +1,12 @@
 {
-  "name": "Fontologo",
-  "short_name": "Fontologo",
+  "name": "fontologo",
+  "short_name": "fontologo",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f7f6f2",
-  "theme_color": "#fffefa",
+  "background_color": "#191919",
+  "theme_color": "#252525",
   "icons": [
     {
       "src": "./icons/icon-192.png",

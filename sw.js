@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = 'fontologo:' + scope + ':';
-const cacheName = cachePrefix + 'v2';
+const cacheName = cachePrefix + 'v3';
 const indexUrl = new URL('index.html', scope).href;
 const appFiles = new Set([
   'app.js',
