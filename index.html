@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fontologo</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand-mark" src="./icon.svg" alt="" width="35" height="35">
+      <h1>Fontologo</h1>
+    </div>
+    <div class="top-actions">
+      <button type="button" id="theme" class="ghost theme-toggle" aria-label="ダークテーマ" aria-pressed="false" title="ダークテーマに切り替え">
+        <span class="theme-icon" aria-hidden="true"></span>
+      </button>
+      <button type="button" id="reset" class="ghost">リセット</button>
+      <button type="submit" form="editor" id="save" class="primary" aria-label="ダウンロード" title="ダウンロード">
+        <span class="download-icon" aria-hidden="true"></span><span class="download-label">ダウンロード</span>
+      </button>
+    </div>
+  </header>
+  <main class="workspace">
+    <section class="preview" aria-label="プレビュー">
+      <div class="stage">
+        <output id="dimensions" for="width height">1200 × 280 px</output>
+        <div class="viewport" id="viewport">
+          <div class="canvas-area">
+            <div class="artboard" id="artboard">
+              <canvas id="preview" aria-label="ロゴのプレビュー"></canvas>
+            </div>
+          </div>
+        </div>
+        <div class="zoom" aria-label="プレビュー倍率">
+          <button type="button" id="zoom-out" aria-label="縮小">−</button>
+          <div class="zoom-input" id="zoom-combo">
+            <input type="text" id="zoom-value" role="combobox" aria-label="プレビュー倍率（%）" aria-controls="zoom-presets" aria-expanded="false" aria-autocomplete="none" inputmode="decimal" autocomplete="off" value="100" required>
+            <span aria-hidden="true">%</span>
+            <button type="button" id="zoom-toggle" aria-label="倍率の候補を開く" tabindex="-1"></button>
+            <ul id="zoom-presets" role="listbox" aria-label="倍率のプリセット" hidden>
+              <li id="zoom-25" role="option" data-percent="25">25%</li>
+              <li id="zoom-50" role="option" data-percent="50">50%</li>
+              <li id="zoom-75" role="option" data-percent="75">75%</li>
+              <li id="zoom-100" role="option" data-percent="100">100%</li>
+              <li id="zoom-125" role="option" data-percent="125">125%</li>
+              <li id="zoom-150" role="option" data-percent="150">150%</li>
+              <li id="zoom-200" role="option" data-percent="200">200%</li>
+              <li id="zoom-400" role="option" data-percent="400">400%</li>
+            </ul>
+          </div>
+          <button type="button" id="zoom-in" aria-label="拡大">+</button>
+          <button type="button" id="fit">フィット</button>
+        </div>
+        <p id="status" role="status"></p>
+      </div>
+    </section>
+    <aside class="inspector" aria-label="編集">
+      <form id="editor">
+        <section class="panel export" aria-labelledby="export-title">
+          <div class="split">
+            <h3 id="export-title">出力設定</h3>
+            <div class="segments" role="group" aria-label="画像形式">
+              <label><input type="radio" name="format" value="png" checked><span>PNG</span></label>
+              <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
+              <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
+            </div>
+          </div>
+          <div class="pair">
+            <label for="width">幅
+              <span class="unit"><input id="width" name="width" type="number" min="1" max="1000000" value="1200" required><span>px</span></span>
+            </label>
+            <label for="height">高さ
+              <span class="unit"><input id="height" name="height" type="number" min="1" max="1000000" value="280" required><span>px</span></span>
+            </label>
+          </div>
+          <button type="button" id="fit-text" class="ghost">文字に合わせる</button>
+          <p class="field-status" id="export-status" role="status"></p>
+        </section>
+        <section class="panel" aria-label="テキスト">
+          <label class="strong" for="text">テキスト</label>
+          <textarea id="text" name="text" rows="2" spellcheck="false">Fontologo</textarea>
+          <div class="split">
+            <span id="align-label">水平方向の配置</span>
+            <div class="segments align" role="group" aria-labelledby="align-label">
+              <label><input type="radio" name="align" value="left"><span class="align-icon left" aria-hidden="true"></span><span class="sr-only">左揃え</span></label>
+              <label><input type="radio" name="align" value="center" checked><span class="align-icon center" aria-hidden="true"></span><span class="sr-only">中央揃え</span></label>
+              <label><input type="radio" name="align" value="right"><span class="align-icon right" aria-hidden="true"></span><span class="sr-only">右揃え</span></label>
+            </div>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="colors-title">
+          <h3 id="colors-title">カラー</h3>
+          <div class="split paint-row">
+            <span id="foreground-paint-label">文字色</span>
+            <button type="button" class="paint-button" id="foreground-paint" aria-haspopup="dialog" aria-labelledby="foreground-paint-label foreground-paint-value" data-paint="foreground" data-hex="#000000" data-alpha="100">
+              <span class="paint-swatch" aria-hidden="true"><span></span></span>
+              <span id="foreground-paint-value" class="paint-value">#000000 · 100%</span>
+            </button>
+          </div>
+          <div class="split paint-row">
+            <span id="background-paint-label">背景色</span>
+            <button type="button" class="paint-button" id="background-paint" aria-haspopup="dialog" aria-labelledby="background-paint-label background-paint-value" data-paint="background" data-hex="#FFFFFF" data-alpha="0">
+              <span class="paint-swatch" aria-hidden="true"><span></span></span>
+              <span id="background-paint-value" class="paint-value">#FFFFFF · 0%</span>
+            </button>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="type-title">
+          <h3 id="type-title">書体</h3>
+          <div class="segments source" role="group" aria-label="フォントの読み込み元">
+            <label><input type="radio" name="source" value="system" checked><span>標準</span></label>
+            <label><input type="radio" name="source" value="file"><span>ファイル</span></label>
+            <label><input type="radio" name="source" value="url"><span>URL</span></label>
+          </div>
+          <div id="system-panel">
+            <select id="system" name="system" aria-label="標準フォント">
+              <option value="Georgia, serif">Georgia / Serif</option>
+              <option value="Arial, sans-serif">Arial / Sans Serif</option>
+              <option value="ui-monospace, monospace">Monospace</option>
+              <option value="serif">Serif</option>
+              <option value="sans-serif" selected>Sans Serif</option>
+            </select>
+          </div>
+          <div id="file-panel" hidden>
+            <input type="file" id="font-file" accept=".woff,.woff2,.ttf,.otf" aria-label="フォントファイル">
+          </div>
+          <div id="url-panel" class="url-panel" hidden>
+            <input type="text" inputmode="url" id="font-url" aria-label="フォントのURL" placeholder="https://fonts.googleapis.com/…" autocomplete="off" spellcheck="false">
+            <button type="button" id="load-url" class="ghost">読込</button>
+          </div>
+          <p id="font-status" class="field-status" role="status"></p>
+          <div class="split">
+            <label for="font-size">フォントサイズ</label>
+            <div class="unit font-size">
+              <input id="font-size" name="fontSize" type="number" min="0.1" max="16384" step="any" inputmode="decimal" placeholder="自動">
+              <span>px</span>
+            </div>
+          </div>
+          <div class="pair">
+            <label for="weight">ウェイト
+              <select id="weight" name="weight">
+                <option value="100">100</option><option value="200">200</option><option value="300">300</option>
+                <option value="400" selected>400</option><option value="500">500</option><option value="600">600</option>
+                <option value="700">700</option><option value="800">800</option><option value="900">900</option>
+              </select>
+            </label>
+            <label for="style">スタイル
+              <select id="style" name="style">
+                <option value="normal">標準</option><option value="italic">イタリック</option><option value="oblique">斜体</option>
+              </select>
+            </label>
+          </div>
+          <div class="metrics">
+            <div class="metric">
+              <label for="spacing">文字間</label>
+              <input type="range" data-target="spacing" min="-0.2" max="0.5" step="0.01" value="0" aria-label="文字間のスライダー">
+              <div class="unit"><input id="spacing" name="spacing" type="number" min="-0.2" max="0.5" step="0.01" value="0" required><span>em</span></div>
+            </div>
+            <div class="metric">
+              <label for="line-height">行間</label>
+              <input type="range" data-target="line-height" min="0.5" max="3" step="0.01" value="0.95" aria-label="行間のスライダー">
+              <div class="unit"><input id="line-height" name="lineHeight" type="number" min="0.5" max="3" step="0.01" value="0.95" required><span>em</span></div>
+            </div>
+            <div class="metric">
+              <label for="stretch">横・縦比</label>
+              <input type="range" data-target="stretch" min="25" max="300" step="1" value="100" aria-label="横・縦比のスライダー">
+              <div class="unit"><input id="stretch" name="stretch" type="number" min="25" max="300" step="1" value="100" required><span>%</span></div>
+            </div>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="outline-title">
+          <div class="split">
+            <h3 id="outline-title">縁取り</h3>
+            <label class="effect-toggle"><input type="checkbox" id="outline-enabled" name="outlineEnabled" aria-label="縁取りを有効にする" aria-controls="outline-controls">有効</label>
+          </div>
+          <fieldset id="outline-controls" class="effect-controls" aria-labelledby="outline-title" disabled hidden>
+            <div class="split paint-row">
+              <span id="outline-paint-label">縁取りの色</span>
+              <button type="button" class="paint-button" id="outline-paint" aria-haspopup="dialog" aria-labelledby="outline-paint-label outline-paint-value" data-paint="outline" data-hex="#FFFFFF" data-alpha="100">
+                <span class="paint-swatch" aria-hidden="true"><span></span></span>
+                <span id="outline-paint-value" class="paint-value">#FFFFFF · 100%</span>
+              </button>
+            </div>
+            <div class="pair">
+              <label for="outline-size">太さ
+                <span class="unit"><input id="outline-size" name="outlineSize" type="number" min="0" max="16384" step="any" value="3" required><span>px</span></span>
+              </label>
+              <label for="outline-blur">ぼかし
+                <span class="unit"><input id="outline-blur" name="outlineBlur" type="number" min="0" max="512" step="any" value="0" required><span>px</span></span>
+              </label>
+            </div>
+          </fieldset>
+        </section>
+        <section class="panel" aria-labelledby="shadow-title">
+          <div class="split">
+            <h3 id="shadow-title">影</h3>
+            <label class="effect-toggle"><input type="checkbox" id="shadow-enabled" name="shadowEnabled" aria-label="影を有効にする" aria-controls="shadow-controls">有効</label>
+          </div>
+          <fieldset id="shadow-controls" class="effect-controls" aria-labelledby="shadow-title" disabled hidden>
+            <div class="split paint-row">
+              <span id="shadow-paint-label">影の色</span>
+              <button type="button" class="paint-button" id="shadow-paint" aria-haspopup="dialog" aria-labelledby="shadow-paint-label shadow-paint-value" data-paint="shadow" data-hex="#000000" data-alpha="45">
+                <span class="paint-swatch" aria-hidden="true"><span></span></span>
+                <span id="shadow-paint-value" class="paint-value">#000000 · 45%</span>
+              </button>
+            </div>
+            <div class="pair">
+              <label for="shadow-size">広がり
+                <span class="unit"><input id="shadow-size" name="shadowSize" type="number" min="0" max="16384" step="any" value="0" required><span>px</span></span>
+              </label>
+              <label for="shadow-blur">ぼかし
+                <span class="unit"><input id="shadow-blur" name="shadowBlur" type="number" min="0" max="512" step="any" value="6" required><span>px</span></span>
+              </label>
+            </div>
+            <div class="pair">
+              <label for="shadow-offset-x">横のオフセット
+                <span class="unit"><input id="shadow-offset-x" name="shadowOffsetX" type="number" min="-16384" max="16384" step="any" value="4" required><span>px</span></span>
+              </label>
+              <label for="shadow-offset-y">縦のオフセット
+                <span class="unit"><input id="shadow-offset-y" name="shadowOffsetY" type="number" min="-16384" max="16384" step="any" value="4" required><span>px</span></span>
+              </label>
+            </div>
+          </fieldset>
+        </section>
+      </form>
+    </aside>
+  </main>
+  <dialog id="paint-dialog" aria-labelledby="paint-title">
+    <form id="paint-form">
+      <header class="paint-header">
+        <h2 id="paint-title" tabindex="-1" autofocus>カラー</h2>
+      </header>
+      <div class="paint-body">
+        <div class="paint-preview" aria-hidden="true"><span></span></div>
+        <div class="paint-presets" role="group" aria-label="プリセット">
+          <button type="button" class="ghost" data-preset="solid">単色</button>
+          <button type="button" class="ghost" data-preset="transparent">
+            <span class="paint-swatch" aria-hidden="true"></span>透明
+          </button>
+          <button type="button" class="ghost" data-preset="pair">
+            <span class="paint-swatch" aria-hidden="true"><span></span></span>2色
+          </button>
+          <button type="button" class="ghost" data-preset="rainbow">
+            <span class="paint-swatch" aria-hidden="true"><span></span></span>虹色
+          </button>
+        </div>
+        <div class="paint-direction">
+          <label for="paint-angle">グラデーションの方向</label>
+          <input type="range" id="paint-angle-slider" aria-label="グラデーションの方向のスライダー" min="0" max="360" step="1" value="90">
+          <div class="unit"><input type="number" id="paint-angle" min="0" max="360" step="any" value="90" required><span>°</span></div>
+        </div>
+        <div class="paint-stop-heading">
+          <button type="button" class="ghost" id="paint-add">色を追加</button>
+        </div>
+        <div id="paint-stops"></div>
+      </div>
+      <footer class="paint-actions">
+        <button type="button" class="ghost" id="paint-cancel">キャンセル</button>
+        <button type="submit" class="primary">適用</button>
+      </footer>
+    </form>
+  </dialog>
+  <template id="paint-stop-template">
+    <fieldset class="paint-stop">
+      <legend></legend>
+      <div class="paint-stop-fields">
+        <div>
+          <span>色</span>
+          <div class="color-control">
+            <input type="color">
+            <input type="text" class="stop-hex" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required>
+          </div>
+        </div>
+        <label>位置
+          <span class="unit"><input type="number" class="stop-position" min="0" max="100" step="any" required><span>%</span></span>
+        </label>
+        <label>不透明度
+          <span class="unit"><input type="number" class="stop-alpha" min="0" max="100" step="any" required><span>%</span></span>
+        </label>
+        <button type="button" class="ghost paint-remove">削除</button>
+      </div>
+    </fieldset>
+  </template>
+  <noscript>ロゴエディターを使うには JavaScript を有効にしてください。</noscript>
+</body>
+</html>
