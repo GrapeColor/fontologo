@@ -15,31 +15,35 @@
   --canvas-dot: #d6d2c6;
   --checker-dark: #dedbd1;
   --checker-light: #fffdf8;
-  --focus: #637b21;
-  --slider: #727d46;
+  --focus: #a94709;
+  --slider: #bc570e;
   --error: #9c3324;
   --shadow: #40382624;
-  --accent: #d8ed89;
-  --accent-ink: #25271f;
+  --modal-backdrop: #181b1390;
+  --accent: #ffad66;
+  --accent-hover: #ff9647;
+  --accent-border: #e4914d;
+  --accent-ink: #2f1c11;
   --header-height: 68px;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ink: #efeee4;
-  --page: #1b1d19;
-  --line: #3f4238;
-  --muted: #b9bbae;
-  --paper: #252721;
-  --field: #2e3129;
-  --tint: #1f211c;
-  --hover: #363a30;
-  --canvas-stage: #20221d;
-  --canvas-dot: #424639;
-  --focus: #d8ed89;
-  --slider: #b6cb70;
+  --ink: #f0f0f0;
+  --page: #191919;
+  --line: #424242;
+  --muted: #bcbcbc;
+  --paper: #252525;
+  --field: #303030;
+  --tint: #202020;
+  --hover: #393939;
+  --canvas-stage: #1d1d1d;
+  --canvas-dot: #3c3c3c;
+  --focus: var(--accent);
+  --slider: #f5a45b;
   --error: #ffa99a;
   --shadow: #0006;
+  --modal-backdrop: #0009;
 }
 
 * { box-sizing: border-box; }
@@ -117,7 +121,7 @@ button:disabled { cursor: wait; opacity: .65; }
 .theme-toggle[aria-pressed="true"] .theme-icon::before { content: "☼"; }
 .primary {
   min-height: 39px;
-  border-color: #c9dc7c;
+  border-color: var(--accent-border);
   background: var(--accent);
   color: var(--accent-ink);
   display: inline-flex;
@@ -125,7 +129,7 @@ button:disabled { cursor: wait; opacity: .65; }
   align-items: center;
   padding-inline: 15px;
 }
-.primary:hover { background: #cde47a; }
+.primary:hover { background: var(--accent-hover); }
 .download-icon {
   width: 13px;
   height: 11px;
@@ -483,7 +487,7 @@ input[type="range"] { width: 100%; margin: 0; accent-color: var(--slider); }
   background: var(--paper);
   box-shadow: 0 20px 80px #0005;
 }
-#paint-dialog::backdrop { background: #181b1390; }
+#paint-dialog::backdrop { background: var(--modal-backdrop); }
 #paint-form {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
