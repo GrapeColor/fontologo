@@ -1,9 +1,9 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=3';
 import { createFontPicker } from './font-picker.js?v=9';
 import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=26';
-import { createPaintEditor } from './paint-editor.js?v=34';
+import { createPaintEditor } from './paint-editor.js?v=35';
 import { openAssets, readPreference, writePreference } from './settings.js';
-import { updateSliderProgress } from './slider.js';
+import { enableRangeWheel, updateSliderProgress } from './slider.js?v=2';
 
 const find = (id) => document.getElementById(id);
 const form = find('editor');
@@ -698,6 +698,8 @@ for (const name of textEffects) {
     if (!checkbox.checked && !event.target.closest('.checkbox-label')) event.preventDefault();
   });
 }
+
+document.querySelectorAll('input[type="range"]').forEach(enableRangeWheel);
 
 for (const slider of editorSliders) {
   const number = find(slider.dataset.target);
