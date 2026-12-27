@@ -1,4 +1,5 @@
 import { patternTile } from './paint.js?v=2';
+import { updateSliderProgress } from './slider.js';
 
 const presets = {
   pair: ['#3158D4', '#E44B87'],
@@ -407,6 +408,7 @@ export function createPaintEditor(onApply) {
   function loadGradient(paint) {
     endStopDrag();
     angle.value = angleSlider.value = paint.angle;
+    updateSliderProgress(angleSlider);
     list.replaceChildren();
     paint.stops.forEach(addStop);
     refreshStops();
@@ -549,8 +551,14 @@ export function createPaintEditor(onApply) {
     refreshPreview();
     field.focus();
   });
-  angleSlider.addEventListener('input', () => { angle.value = angleSlider.value; });
-  angle.addEventListener('input', () => { angleSlider.value = readNumber(angle); });
+  angleSlider.addEventListener('input', () => {
+    angle.value = angleSlider.value;
+    updateSliderProgress(angleSlider);
+  });
+  angle.addEventListener('input', () => {
+    angleSlider.value = readNumber(angle);
+    updateSliderProgress(angleSlider);
+  });
   imageBase.addEventListener('input', () => {
     if (imageBaseAlpha.valueAsNumber === 0) imageBaseAlpha.value = 100;
   });

@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=45">
-  <script type="module" src="./app.js?v=40"></script>
+  <link rel="stylesheet" href="./styles.css?v=54">
+  <script type="module" src="./app.js?v=43"></script>
 </head>
 <body>
   <header class="topbar">
@@ -21,11 +21,11 @@
       <button type="button" id="theme" class="ghost theme-toggle" aria-label="ダークテーマ" aria-pressed="false" data-tooltip="ダークテーマに切り替え">
         <span class="theme-icon" aria-hidden="true"></span>
       </button>
-      <button type="button" id="reset" class="ghost">
+      <button type="button" id="reset" class="ghost" aria-label="クリア">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
           <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>
         </svg>
-        <span>クリア</span>
+        <span class="reset-label">クリア</span>
       </button>
       <button type="button" id="undo" class="ghost history-button" aria-label="元に戻す" aria-keyshortcuts="Control+Z Meta+Z" data-tooltip="元に戻す" disabled>
         <span aria-hidden="true">↶</span>
@@ -59,8 +59,9 @@
         </div>
         <p id="status" role="status"></p>
       </div>
+      <button type="button" id="inspector-toggle" class="ghost inspector-toggle" aria-controls="inspector" aria-expanded="true" aria-label="設定を隠す" data-tooltip="設定を隠す"></button>
     </section>
-    <aside class="inspector" aria-label="編集">
+    <aside id="inspector" class="inspector" aria-label="設定">
       <form id="editor">
         <section class="panel output-panel" aria-labelledby="export-title">
           <div class="split">
@@ -148,9 +149,9 @@
                     <input type="range" data-target="stretch" min="25" max="300" step="1" value="100" aria-label="横・縦比のスライダー">
                     <div class="unit"><input id="stretch" name="stretch" type="number" min="25" max="300" step="1" value="100" required><span>%</span></div>
                   </div>
-                  <div class="split" id="auto-stretch" hidden>
+                  <div class="metric" id="auto-stretch" hidden>
                     <label for="layout-stretch">横・縦比 <span class="auto-size-label">自動</span></label>
-                    <div class="unit layout-size"><input id="layout-stretch" type="text" readonly><span>%</span></div>
+                    <div class="unit"><input id="layout-stretch" type="text" readonly><span>%</span></div>
                   </div>
                 </div>
               </div>
@@ -267,7 +268,7 @@
           <div class="panel-content">
             <div class="segments layout-mode" role="radiogroup" aria-label="固定するサイズ">
               <label><input type="radio" name="layoutMode" value="font" checked><span>文字サイズ固定</span></label>
-              <label><input type="radio" name="layoutMode" value="image"><span>画像サイズ固定</span></label>
+              <label><input type="radio" name="layoutMode" value="image"><span>背景サイズ固定</span></label>
               <label><input type="radio" name="layoutMode" value="both"><span>両方固定</span></label>
             </div>
             <fieldset class="pair layout-fields" id="image-size-fields" aria-label="画像サイズ" disabled hidden>

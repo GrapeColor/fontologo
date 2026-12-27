@@ -1,10 +1,13 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=2';
 import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=16';
-import { createPaintEditor } from './paint-editor.js?v=15';
+import { createPaintEditor } from './paint-editor.js?v=16';
 import { openAssets, readPreference, writePreference } from './settings.js';
+import { updateSliderProgress } from './slider.js';
 
 const find = (id) => document.getElementById(id);
 const form = find('editor');
+const inspector = find('inspector');
+const inspectorToggle = find('inspector-toggle');
 const fields = form.elements;
 const decorationControls = [...fields.decorationLine].map(toggle => {
   const options = find('decoration-options').content.firstElementChild.cloneNode(true);
@@ -25,6 +28,7 @@ const decorationControls = [...fields.decorationLine].map(toggle => {
   return { toggle, options, customColor: options.querySelector('[data-custom-color]'), ...controls };
 });
 const editableFields = [...form.querySelectorAll('input[name], select[name], textarea[name], #font-url, [data-target]')];
+const editorSliders = form.querySelectorAll('input[type="range"]');
 const paddingGroups = [...form.querySelectorAll('[data-padding-mode]')];
 const canvas = find('preview');
 const artboard = find('artboard');
@@ -464,6 +468,7 @@ function render(syncZoom = false, centerPreview = false) {
   previewCenterY = (viewport.scrollHeight - viewport.clientHeight) / 2;
   viewport.scrollTo(previewCenterX + offsetX, previewCenterY + offsetY);
   zoomSlider.valueAsNumber = displayedZoom;
+  updateSliderProgress(zoomSlider);
   if (syncZoom || document.activeElement !== zoomInput) {
     zoomInput.value = zoomText();
   }
@@ -620,6 +625,7 @@ function refreshDecorationControls({ toggle, options, customColor, color, 'color
 }
 
 function refreshEditor() {
+  editorSliders.forEach(updateSliderProgress);
   textEffects.forEach(refreshEffectControls);
   decorationControls.forEach(refreshDecorationControls);
   refreshLayoutControls();
@@ -652,11 +658,16 @@ for (const name of textEffects) {
   });
 }
 
-for (const slider of form.querySelectorAll('[data-target]')) {
+for (const slider of editorSliders) {
   const number = find(slider.dataset.target);
-  slider.addEventListener('input', () => { number.value = slider.value; });
+  slider.addEventListener('input', () => {
+    number.value = slider.value;
+    updateSliderProgress(slider);
+  });
   number.addEventListener('input', () => {
-    if (Number.isFinite(number.valueAsNumber)) slider.value = number.value;
+    if (!Number.isFinite(number.valueAsNumber)) return;
+    slider.value = number.value;
+    updateSliderProgress(slider);
   });
 }
 
@@ -708,7 +719,24 @@ document.addEventListener('keydown', (event) => {
   moveHistory(key === 'y' || event.shiftKey ? 1 : -1);
 });
 
+function setInspectorOpen(open) {
+  const label = open ? '設定を隠す' : '設定を表示';
+  inspector.hidden = !open;
+  inspectorToggle.setAttribute('aria-expanded', String(open));
+  inspectorToggle.setAttribute('aria-label', label);
+  inspectorToggle.dataset.tooltip = label;
+}
+
+inspectorToggle.addEventListener('click', () => {
+  const open = inspector.hidden;
+  if (!open && inspector.contains(document.activeElement)) inspectorToggle.focus();
+  if (!open && inspector.contains(tooltipTarget)) hideTooltip();
+  setInspectorOpen(open);
+  writePreference('inspector-open', open);
+});
+
 form.addEventListener('invalid', (event) => {
+  if (inspector.hidden) setInspectorOpen(true);
   for (let panel = event.target.closest('details'); panel; panel = panel.parentElement.closest('details')) {
     panel.open = true;
   }
@@ -939,6 +967,7 @@ form.addEventListener('submit', async (event) => {
 
 const editingAreas = [form, viewport.closest('.preview'), find('reset').parentElement];
 editingAreas.forEach(area => { area.inert = true; });
+setInspectorOpen(readPreference('inspector-open') !== false);
 restorePreferences();
 try {
   const { saved, write } = await openAssets();
