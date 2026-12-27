@@ -9,11 +9,10 @@ const paddingGroups = [...form.querySelectorAll('[data-padding-mode]')];
 const canvas = find('preview');
 const artboard = find('artboard');
 const viewport = find('viewport');
+const zoomSlider = find('zoom-slider');
 const zoomInput = find('zoom-value');
-const zoomToggle = find('zoom-toggle');
-const zoomPresets = find('zoom-presets');
-const zoomOptions = [...zoomPresets.children];
 const minZoom = 0.001;
+const previewPointers = new Map();
 const fontUrl = find('font-url');
 const saveButton = find('save');
 const dimensionsOutput = find('dimensions');
@@ -67,7 +66,9 @@ let exporting = false;
 let manualZoom = null;
 let displayedZoom = 100;
 let maxZoom = Infinity;
-let activeZoomOption = -1;
+let previewCenterX = 0;
+let previewCenterY = 0;
+let previewGesture;
 let renderFrame;
 
 function report(element, message, error = false) {
@@ -143,7 +144,7 @@ function readDesign() {
   };
 }
 
-function render(syncZoom = false) {
+function render(syncZoom = false, centerPreview = false) {
   const design = readDesign();
   const geometry = layoutLogo(design);
   const { width, height, fontSize, scale } = geometry;
@@ -153,7 +154,9 @@ function render(syncZoom = false) {
   layoutHeight.value = height;
   layoutFontSize.value = Number((fontSize * scale).toPrecision(4));
 
-  const gutter = parseFloat(getComputedStyle(artboard.parentElement).paddingLeft) * 2;
+  const offsetX = centerPreview ? 0 : viewport.scrollLeft - previewCenterX;
+  const offsetY = centerPreview ? 0 : viewport.scrollTop - previewCenterY;
+  const gutter = parseFloat(getComputedStyle(viewport).getPropertyValue('--preview-gutter')) * 2;
   const fit = Math.min(
     Math.max(1, viewport.clientWidth - gutter) / width,
     Math.max(1, viewport.clientHeight - gutter) / height,
@@ -164,6 +167,10 @@ function render(syncZoom = false) {
   const displayHeight = height * displayedZoom / 100;
   artboard.style.width = Math.max(1, displayWidth) + 'px';
   artboard.style.height = Math.max(1, displayHeight) + 'px';
+  previewCenterX = (viewport.scrollWidth - viewport.clientWidth) / 2;
+  previewCenterY = (viewport.scrollHeight - viewport.clientHeight) / 2;
+  viewport.scrollTo(previewCenterX + offsetX, previewCenterY + offsetY);
+  zoomSlider.valueAsNumber = displayedZoom;
   if (syncZoom || document.activeElement !== zoomInput) {
     zoomInput.value = zoomText();
   }
@@ -336,36 +343,97 @@ function zoomText() {
   return String(manualZoom === null ? Number(displayedZoom.toPrecision(4)) : displayedZoom);
 }
 
-function highlightZoomOption(index) {
-  activeZoomOption = index;
-  zoomOptions.forEach((option, position) => {
-    option.setAttribute('aria-selected', String(position === index));
-  });
-  if (index < 0) zoomInput.removeAttribute('aria-activedescendant');
-  else {
-    const option = zoomOptions[index];
-    zoomInput.setAttribute('aria-activedescendant', option.id);
-    option.scrollIntoView({ block: 'nearest' });
-  }
-}
-
-function showZoomPresets(open) {
-  zoomPresets.hidden = !open;
-  zoomInput.setAttribute('aria-expanded', String(open));
-  zoomToggle.setAttribute('aria-label', open ? '倍率の候補を閉じる' : '倍率の候補を開く');
-  highlightZoomOption(open
-    ? zoomOptions.findIndex(option => Number(option.dataset.percent) === displayedZoom)
-    : -1);
-}
-
 function setZoom(percent) {
   manualZoom = percent;
-  showZoomPresets(false);
   zoomInput.setCustomValidity('');
-  render(true);
-  viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2;
-  viewport.scrollTop = (viewport.scrollHeight - viewport.clientHeight) / 2;
+  render(true, true);
+  startPreviewGesture();
 }
+
+function previewPointerPosition() {
+  const [first, second] = previewPointers.values();
+  if (!second) return first;
+  return {
+    x: (first.x + second.x) / 2,
+    y: (first.y + second.y) / 2,
+    distance: Math.hypot(first.x - second.x, first.y - second.y),
+  };
+}
+
+function previewAnchor({ x, y }) {
+  const bounds = artboard.getBoundingClientRect();
+  return { x: (x - bounds.left) / bounds.width, y: (y - bounds.top) / bounds.height };
+}
+
+function movePreview(anchor, position, percent = displayedZoom) {
+  if (percent !== displayedZoom) {
+    const zoom = Math.min(maxZoom, Math.max(minZoom, Number(percent.toPrecision(5))));
+    if (zoom !== displayedZoom) {
+      manualZoom = zoom;
+      zoomInput.setCustomValidity('');
+      render(true);
+    }
+  }
+  const bounds = artboard.getBoundingClientRect();
+  viewport.scrollBy(
+    bounds.left + anchor.x * bounds.width - position.x,
+    bounds.top + anchor.y * bounds.height - position.y,
+  );
+}
+
+function startPreviewGesture() {
+  const position = previewPointerPosition();
+  previewGesture = position && {
+    anchor: previewAnchor(position),
+    distance: position.distance,
+    zoom: displayedZoom,
+  };
+  viewport.classList.toggle('is-dragging', Boolean(position));
+}
+
+viewport.addEventListener('pointerdown', (event) => {
+  const { button, pointerType, pointerId, clientX, clientY } = event;
+  const touch = pointerType === 'touch';
+  if (button !== 0 || previewPointers.size >= 2) return;
+  if (previewPointers.size && (!touch || !previewPointers.values().next().value.touch)) return;
+
+  viewport.setPointerCapture(pointerId);
+  previewPointers.set(pointerId, { x: clientX, y: clientY, touch });
+  startPreviewGesture();
+});
+
+viewport.addEventListener('pointermove', ({ pointerId, clientX, clientY }) => {
+  const pointer = previewPointers.get(pointerId);
+  if (!pointer) return;
+  pointer.x = clientX;
+  pointer.y = clientY;
+
+  const position = previewPointerPosition();
+  const { anchor, distance, zoom } = previewGesture;
+  const percent = distance > 0 ? zoom * position.distance / distance : displayedZoom;
+  movePreview(anchor, position, percent);
+  if (distance === 0 && position.distance > 0) startPreviewGesture();
+});
+
+function endPreviewPointer({ pointerId }) {
+  if (previewPointers.delete(pointerId)) startPreviewGesture();
+}
+
+viewport.addEventListener('pointerup', endPreviewPointer);
+viewport.addEventListener('pointercancel', endPreviewPointer);
+viewport.addEventListener('lostpointercapture', endPreviewPointer);
+
+viewport.addEventListener('wheel', (event) => {
+  if (!event.cancelable) return;
+  const unit = [1, 16, viewport.clientHeight][event.deltaMode] ?? 1;
+  if (!event.deltaY && !event.ctrlKey) return;
+  event.preventDefault();
+  if (!event.deltaY) return;
+  const position = { x: event.clientX, y: event.clientY };
+  const sensitivity = event.ctrlKey ? 0.01 : 0.002;
+  const percent = displayedZoom * Math.exp(-event.deltaY * unit * sensitivity);
+  movePreview(previewAnchor(position), position, percent);
+}, { passive: false });
 
 function commitZoom() {
   const value = zoomInput.value.trim();
@@ -379,59 +447,29 @@ function commitZoom() {
   return true;
 }
 
-zoomToggle.addEventListener('mousedown', event => event.preventDefault());
-zoomToggle.addEventListener('click', () => {
-  const open = zoomPresets.hidden;
-  zoomInput.focus({ preventScroll: true });
-  showZoomPresets(open);
-});
-zoomPresets.addEventListener('mousedown', event => event.preventDefault());
-zoomPresets.addEventListener('click', (event) => {
-  const option = event.target.closest('[role="option"]');
-  if (option) setZoom(Number(option.dataset.percent));
-});
+zoomSlider.addEventListener('input', () => setZoom(zoomSlider.valueAsNumber));
 zoomInput.addEventListener('input', () => {
   zoomInput.setCustomValidity('');
-  showZoomPresets(false);
 });
 zoomInput.addEventListener('blur', () => {
   if (!commitZoom()) {
     zoomInput.value = zoomText();
     zoomInput.setCustomValidity('');
   }
-  showZoomPresets(false);
 });
 zoomInput.addEventListener('keydown', (event) => {
   if (event.isComposing) return;
-  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+  if (event.key === 'Enter') {
     event.preventDefault();
-    const step = event.key === 'ArrowDown' ? 1 : -1;
-    if (zoomPresets.hidden) {
-      showZoomPresets(true);
-      if (activeZoomOption >= 0) return;
-    }
-    const next = activeZoomOption < 0
-      ? (step > 0 ? 0 : zoomOptions.length - 1)
-      : Math.max(0, Math.min(zoomOptions.length - 1, activeZoomOption + step));
-    highlightZoomOption(next);
-  } else if (event.key === 'Enter') {
-    event.preventDefault();
-    if (!zoomPresets.hidden && activeZoomOption >= 0) {
-      setZoom(Number(zoomOptions[activeZoomOption].dataset.percent));
-    } else {
-      showZoomPresets(false);
-      if (!commitZoom()) zoomInput.reportValidity();
-    }
+    if (!commitZoom()) zoomInput.reportValidity();
   } else if (event.key === 'Escape') {
     event.preventDefault();
     zoomInput.value = zoomText();
     zoomInput.setCustomValidity('');
-    showZoomPresets(false);
   }
 });
-find('zoom-in').addEventListener('click', () => setZoom(displayedZoom * 1.25));
-find('zoom-out').addEventListener('click', () => setZoom(Math.max(minZoom, displayedZoom / 1.25)));
 find('fit').addEventListener('click', () => setZoom(null));
+viewport.addEventListener('dblclick', () => setZoom(null));
 find('reset').addEventListener('click', () => {
   cancelFontLoad();
   for (const font of fonts.values()) releaseLogoFont(font);

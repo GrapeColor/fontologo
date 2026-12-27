@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=19">
-  <script type="module" src="./app.js?v=18"></script>
+  <link rel="stylesheet" href="./styles.css?v=20">
+  <script type="module" src="./app.js?v=20"></script>
 </head>
 <body>
   <header class="topbar">
@@ -31,31 +31,19 @@
     <section class="preview" aria-label="プレビュー">
       <div class="stage">
         <output id="dimensions" for="width height">1200 × 280 px</output>
-        <div class="viewport" id="viewport">
+        <div class="viewport" id="viewport" tabindex="0">
           <div class="canvas-area">
             <div class="artboard" id="artboard">
               <canvas id="preview" aria-label="ロゴのプレビュー"></canvas>
             </div>
           </div>
         </div>
-        <div class="zoom" aria-label="プレビュー倍率">
-          <button type="button" id="zoom-out" aria-label="縮小">−</button>
-          <div class="zoom-input" id="zoom-combo">
-            <input type="text" id="zoom-value" role="combobox" aria-label="プレビュー倍率（%）" aria-controls="zoom-presets" aria-expanded="false" aria-autocomplete="none" inputmode="decimal" autocomplete="off" value="100" required>
+        <div class="zoom" role="group" aria-label="プレビュー倍率">
+          <input type="range" id="zoom-slider" aria-label="プレビュー倍率（%）" min="1" max="400" value="100">
+          <div class="zoom-input">
+            <input type="text" id="zoom-value" aria-label="プレビュー倍率の数値入力（%）" inputmode="decimal" autocomplete="off" value="100" required>
             <span aria-hidden="true">%</span>
-            <button type="button" id="zoom-toggle" aria-label="倍率の候補を開く" tabindex="-1"></button>
-            <ul id="zoom-presets" role="listbox" aria-label="倍率のプリセット" hidden>
-              <li id="zoom-25" role="option" data-percent="25">25%</li>
-              <li id="zoom-50" role="option" data-percent="50">50%</li>
-              <li id="zoom-75" role="option" data-percent="75">75%</li>
-              <li id="zoom-100" role="option" data-percent="100">100%</li>
-              <li id="zoom-125" role="option" data-percent="125">125%</li>
-              <li id="zoom-150" role="option" data-percent="150">150%</li>
-              <li id="zoom-200" role="option" data-percent="200">200%</li>
-              <li id="zoom-400" role="option" data-percent="400">400%</li>
-            </ul>
           </div>
-          <button type="button" id="zoom-in" aria-label="拡大">+</button>
           <button type="button" id="fit">フィット</button>
         </div>
         <p id="status" role="status"></p>
