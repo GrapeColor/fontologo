@@ -41,6 +41,7 @@ const previewPointers = new Map();
 const fontUrl = find('font-url');
 const undoButton = find('undo');
 const redoButton = find('redo');
+const copyButton = find('copy');
 const saveButton = find('save');
 const paintDialog = find('paint-dialog');
 const dimensionsOutput = find('dimensions');
@@ -201,8 +202,8 @@ function report(element, message, error = false) {
   element.dataset.error = error;
 }
 
-function updateSaveButton() {
-  saveButton.disabled = exporting || Boolean(pendingFont);
+function updateExportButtons() {
+  copyButton.disabled = saveButton.disabled = exporting || Boolean(pendingFont);
 }
 
 function fieldProperty(field) {
@@ -510,14 +511,14 @@ function refreshSource() {
 function cancelFontLoad() {
   pendingFont?.abort();
   pendingFont = undefined;
-  updateSaveButton();
+  updateExportButtons();
 }
 
 async function selectFont(source) {
   cancelFontLoad();
   const request = new AbortController();
   pendingFont = request;
-  updateSaveButton();
+  updateExportButtons();
   report(fontStatus, 'フォントを読み込み中…');
 
   try {
@@ -542,7 +543,7 @@ async function selectFont(source) {
   } finally {
     if (pendingFont === request) {
       pendingFont = undefined;
-      updateSaveButton();
+      updateExportButtons();
     }
   }
 }
@@ -918,17 +919,32 @@ function encodeRaster(design, geometry, type, rasterScale = 1) {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(sample, 0, 0, output.width, output.height);
   }
-  return new Promise((resolve) => output.toBlob(resolve, type, 1));
+  return new Promise((resolve, reject) => {
+    output.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error('Image data is unavailable.'));
+    }, type, 1);
+  });
 }
 
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
+async function writeClipboardImage(type, image) {
+  return navigator.clipboard.write([new ClipboardItem({ [type]: image })]);
+}
+
+async function exportImage(action) {
   if (saveButton.disabled) return;
+
+  const copying = action === 'copy';
+  report(exportStatus, '');
+  if (copying && (typeof navigator.clipboard?.write !== 'function' || typeof ClipboardItem !== 'function')) {
+    report(status, 'この環境では画像をコピーできません。ダウンロードを使用してください。', true);
+    return;
+  }
 
   const preset = outputPreset();
   const design = readDesign(preset);
   const geometry = layoutLogo(design);
-  const format = preset?.format ?? fields.format.value;
+  const format = copying ? 'png' : preset?.format ?? fields.format.value;
   const rasterType = format === 'svg' ? null : 'image/' + format;
   const maxSide = format === 'webp' ? 16383 : 16384;
   const { width, height } = geometry;
@@ -937,7 +953,8 @@ form.addEventListener('submit', async (event) => {
     sizeError = 'SVG は各辺 1,000,000 px 以下で保存できます。';
   } else if (rasterType && (width > maxSide || height > maxSide || width * height > 32_000_000)) {
     const label = format === 'webp' ? 'WebP' : 'PNG';
-    sizeError = label + ' は各辺 ' + maxSide.toLocaleString('ja-JP') + ' px 以下、合計 3,200 万画素以下で保存できます。';
+    const verb = copying ? 'コピー' : '保存';
+    sizeError = label + ' は各辺 ' + maxSide.toLocaleString('ja-JP') + ' px 以下、合計 3,200 万画素以下で' + verb + 'できます。';
   }
   if (sizeError) {
     report(exportStatus, sizeError, true);
@@ -946,13 +963,19 @@ form.addEventListener('submit', async (event) => {
   }
 
   exporting = true;
-  updateSaveButton();
+  updateExportButtons();
   report(status, '画像を作成中…');
   try {
+    if (copying) {
+      const image = Promise.resolve().then(() => encodeRaster(design, geometry, rasterType, preset?.rasterScale));
+      await Promise.all([image, writeClipboardImage(rasterType, image)]);
+      report(status, '画像をクリップボードにコピーしました。');
+      return;
+    }
+
     const blob = rasterType
       ? await encodeRaster(design, geometry, rasterType, preset?.rasterScale)
       : new Blob([createLogoSvg(design, geometry)], { type: 'image/svg+xml;charset=utf-8' });
-    if (!blob) throw new Error('Image data is unavailable.');
     if (rasterType && blob.type !== rasterType) {
       report(status, 'このブラウザーでは WebP で保存できません。PNG または SVG を選んでください。', true);
       return;
@@ -962,11 +985,23 @@ form.addEventListener('submit', async (event) => {
     report(status, filename + ' をダウンロードしました。');
   } catch (error) {
     console.warn('Export failed', error);
-    report(status, '画像を作成できませんでした。出力サイズを小さくして再試行してください。', true);
+    const message = copying
+      ? '画像をコピーできませんでした。再試行するか、ダウンロードしてください。'
+      : '画像を作成できませんでした。出力サイズを小さくして再試行してください。';
+    report(status, message, true);
   } finally {
     exporting = false;
-    updateSaveButton();
+    updateExportButtons();
   }
+}
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  exportImage('download');
+});
+
+copyButton.addEventListener('click', () => {
+  if (form.reportValidity()) exportImage('copy');
 });
 
 const editingAreas = [form, viewport.closest('.preview'), find('reset').parentElement];

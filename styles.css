@@ -126,7 +126,7 @@ button:disabled { cursor: wait; opacity: .65; }
   white-space: nowrap;
 }
 .ghost:hover { background: var(--hover); }
-#reset {
+#reset, #copy {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -818,15 +818,19 @@ input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
   .inspector { border-left: 0; border-top: 1px solid var(--line); }
   #editor { max-width: 520px; margin-inline: auto; }
 }
-@media (max-width: 440px) {
+@media (max-width: 600px) {
+  .copy-label { display: none; }
+  #copy { width: 39px; padding: 0; justify-content: center; }
+}
+@media (max-width: 520px) {
   .reset-label, .download-label { display: none; }
   #reset, #save { width: 39px; padding: 0; justify-content: center; }
 }
-@media (max-width: 375px) {
+@media (max-width: 420px) {
   .topbar { gap: 8px; }
-  .theme-toggle, .history-button, #reset, #save { width: 32px; }
+  .theme-toggle, .history-button, #reset, #copy, #save { width: 32px; }
 }
-@media (max-width: 355px) {
+@media (max-width: 375px) {
   .brand-mark { display: none; }
   .top-actions { gap: 3px; }
 }
