@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=29">
-  <script type="module" src="./app.js?v=28"></script>
+  <link rel="stylesheet" href="./styles.css?v=30">
+  <script type="module" src="./app.js?v=29"></script>
 </head>
 <body>
   <header class="topbar">
@@ -442,8 +442,18 @@
           </label>
         </fieldset>
         <fieldset class="paint-options" data-kind="image" hidden disabled>
-          <label class="paint-field">画像ファイル<input type="file" id="paint-file" accept="image/*" aria-describedby="paint-file-status"></label>
-          <p class="field-status" id="paint-file-status" role="status" hidden></p>
+          <label class="paint-field">画像ファイル<input type="file" id="paint-file" accept="image/*" aria-describedby="paint-image-status"></label>
+          <div>
+            <button type="button" class="ghost" id="paint-paste" aria-describedby="paint-image-status" aria-keyshortcuts="Control+V Meta+V">クリップボードから貼り付け</button>
+          </div>
+          <div class="paint-field">
+            <label for="paint-url">画像 URL</label>
+            <div class="url-panel">
+              <input type="text" inputmode="url" id="paint-url" placeholder="https://…" autocomplete="off" spellcheck="false" aria-describedby="paint-image-status">
+              <button type="button" class="ghost" id="paint-load-url">読込</button>
+            </div>
+          </div>
+          <p class="field-status" id="paint-image-status" role="status"></p>
           <div class="pair">
             <label>横位置
               <span class="unit"><input type="number" id="image-x" min="-100" max="100" step="any" value="0" required><span>%</span></span>

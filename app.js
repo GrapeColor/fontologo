@@ -1,6 +1,6 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=2';
 import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=13';
-import { createPaintEditor } from './paint-editor.js?v=9';
+import { createPaintEditor } from './paint-editor.js?v=10';
 import { openAssets, readPreference, writePreference } from './settings.js';
 
 const find = (id) => document.getElementById(id);

@@ -522,7 +522,7 @@ textarea, select, input[type="text"], input[type="file"], .unit, .color-control 
   border-radius: 6px;
   background: var(--field);
 }
-textarea, select, #font-url, input[type="file"] { padding: 6px 9px; min-height: 32px; }
+textarea, select, .url-panel input, input[type="file"] { padding: 6px 9px; min-height: 32px; }
 textarea { min-height: 59px; resize: vertical; font-size: 14px; line-height: 1.35; }
 .url-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
 .url-panel .ghost { min-height: 32px; padding: 0 8px; }

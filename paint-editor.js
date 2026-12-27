@@ -85,12 +85,10 @@ async function decodeImage(src) {
   return image;
 }
 
-async function loadImage(file) {
-  const url = URL.createObjectURL(file);
+async function loadImage(blob, name) {
+  const url = URL.createObjectURL(blob);
   try {
-    const source = new Image();
-    source.src = url;
-    await source.decode();
+    const source = await decodeImage(url);
     const { naturalWidth: width, naturalHeight: height } = source;
     if (!width || !height) throw new Error('Empty image');
     const scale = Math.min(1, 16384 / width, 16384 / height, Math.sqrt(32_000_000 / (width * height)));
@@ -101,9 +99,40 @@ async function loadImage(file) {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
     const src = canvas.toDataURL('image/png');
-    return { name: file.name, src, image: await decodeImage(src) };
+    return { name, src, image: await decodeImage(src) };
   } finally {
     URL.revokeObjectURL(url);
+  }
+}
+
+const clipboardImageName = 'クリップボードの画像';
+
+async function loadClipboardImage() {
+  const items = await navigator.clipboard.read();
+  for (const item of items) {
+    const type = item.types.find(type => type.startsWith('image/'));
+    if (type) return loadImage(await item.getType(type), clipboardImageName);
+  }
+  throw new Error('Clipboard does not contain an image');
+}
+
+async function loadUrlImage(value) {
+  let url;
+  try {
+    url = new URL(value);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+      throw new Error('Invalid image URL');
+    }
+  } catch {
+    throw new Error('HTTP または HTTPS の画像 URL を入力してください。');
+  }
+  try {
+    const response = await fetch(url, { credentials: 'omit' });
+    if (!response.ok) throw new Error('Image request failed');
+    const name = url.pathname.split('/').pop() || url.hostname;
+    return await loadImage(await response.blob(), name);
+  } catch {
+    throw new Error('URL から画像を読み込めませんでした。画像の URL と配信元の CORS 設定を確認してください。');
   }
 }
 
@@ -129,7 +158,8 @@ export function createPaintEditor(onApply) {
   const patternInk = find('pattern-ink');
   const patternAlpha = find('pattern-alpha');
   const fileInput = find('paint-file');
-  const fileStatus = find('paint-file-status');
+  const urlInput = find('paint-url');
+  const imageStatus = find('paint-image-status');
   const imageAlpha = find('image-alpha');
   const imageX = find('image-x');
   const imageY = find('image-y');
@@ -272,10 +302,30 @@ export function createPaintEditor(onApply) {
     refreshStops();
   }
 
-  function showFileStatus(message, error = false) {
-    fileStatus.textContent = message;
-    fileStatus.hidden = !message;
-    fileStatus.dataset.error = String(error);
+  function showImageStatus(message, error = false) {
+    imageStatus.textContent = message;
+    imageStatus.dataset.error = String(error);
+  }
+
+  async function importImage(request, failureMessage) {
+    pendingImage = request;
+    showImageStatus('画像を読み込み中…');
+    refreshPreview();
+    try {
+      const image = await request;
+      if (pendingImage !== request || !dialog.open) return;
+      imageDraft = image;
+      showImageStatus(image.name);
+    } catch (error) {
+      if (pendingImage !== request || !dialog.open) return;
+      const current = imageDraft ? '使用中の画像は「' + imageDraft.name + '」です。' : '';
+      showImageStatus((failureMessage ?? error.message) + current, true);
+    } finally {
+      if (pendingImage === request && dialog.open) {
+        pendingImage = undefined;
+        refreshPreview();
+      }
+    }
   }
 
   for (const button of buttons) {
@@ -300,13 +350,14 @@ export function createPaintEditor(onApply) {
       imageDraft = paint.kind === 'image' ? paint : undefined;
       pendingImage = undefined;
       fileInput.value = '';
+      urlInput.value = '';
       imageAlpha.value = (imageDraft?.alpha ?? 1) * 100;
       imageX.value = (imageDraft?.x ?? 0) * 100;
       imageY.value = (imageDraft?.y ?? 0) * 100;
       imageZoom.value = (imageDraft?.zoom ?? 1) * 100;
       imageBase.value = imageDraft?.underlay.hex ?? imageBase.defaultValue;
       imageBaseAlpha.value = (imageDraft?.underlay.alpha ?? 0) * 100;
-      showFileStatus(imageDraft?.name ?? '');
+      showImageStatus(imageDraft?.name ?? '');
       form.elements.kind.value = paint.kind;
       refreshKind();
       dialog.showModal();
@@ -347,39 +398,42 @@ export function createPaintEditor(onApply) {
   imageBase.addEventListener('input', () => {
     if (imageBaseAlpha.valueAsNumber === 0) imageBaseAlpha.value = 100;
   });
-  fileInput.addEventListener('change', async () => {
+  fileInput.addEventListener('change', () => {
     const file = fileInput.files[0];
     if (!file) return;
-    const request = pendingImage = loadImage(file);
-    showFileStatus('画像を読み込み中…');
-    refreshPreview();
-    try {
-      const image = await request;
-      if (pendingImage !== request || !dialog.open) return;
-      imageDraft = image;
-      showFileStatus(image.name);
-    } catch {
-      if (pendingImage !== request || !dialog.open) return;
-      fileInput.value = '';
-      showFileStatus(imageDraft
-        ? '画像を読み込めませんでした。使用中の画像: ' + imageDraft.name
-        : '画像を読み込めませんでした。別のファイルを選んでください。', true);
-    } finally {
-      if (pendingImage === request && dialog.open) {
-        pendingImage = undefined;
-        refreshPreview();
-      }
+    fileInput.value = '';
+    importImage(loadImage(file, file.name), '画像を読み込めませんでした。別のファイルを選んでください。');
+  });
+  find('paint-paste').addEventListener('click', () => {
+    importImage(loadClipboardImage(),
+      'クリップボードから画像を読み込めませんでした。画像をコピーして、キーボードで貼り付けてください。');
+  });
+  dialog.addEventListener('paste', event => {
+    if (form.elements.kind.value !== 'image') return;
+    const file = [...(event.clipboardData?.files ?? [])].find(file => file.type.startsWith('image/'));
+    if (!file) return;
+    event.preventDefault();
+    importImage(loadImage(file, clipboardImageName),
+      '貼り付けた画像を読み込めませんでした。別の画像をコピーしてください。');
+  });
+  const loadUrl = () => importImage(loadUrlImage(urlInput.value.trim()));
+  find('paint-load-url').addEventListener('click', loadUrl);
+  urlInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.isComposing) {
+      event.preventDefault();
+      loadUrl();
     }
   });
   form.addEventListener('input', event => {
     if (event.target.name === 'kind') refreshKind();
-    else if (event.target !== fileInput) refreshPreview();
+    else if (event.target !== fileInput && event.target !== urlInput) refreshPreview();
   });
   find('paint-cancel').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
     pendingImage = imageDraft = undefined;
     fileInput.value = '';
+    urlInput.value = '';
     preview.style.background = '';
     preview.replaceChildren();
   });
