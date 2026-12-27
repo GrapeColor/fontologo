@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=8">
-  <script type="module" src="./app.js?v=7"></script>
+  <link rel="stylesheet" href="./styles.css?v=15">
+  <script type="module" src="./app.js?v=13"></script>
 </head>
 <body>
   <header class="topbar">
@@ -63,26 +63,17 @@
     </section>
     <aside class="inspector" aria-label="編集">
       <form id="editor">
-        <details class="panel" aria-labelledby="export-title" open>
-          <summary><h3 id="export-title">出力設定</h3></summary>
-          <div class="panel-content">
-            <div class="segments panel-control" role="group" aria-label="画像形式">
+        <section class="panel output-panel" aria-labelledby="export-title">
+          <div class="split">
+            <h3 id="export-title">出力形式</h3>
+            <div class="segments" role="radiogroup" aria-labelledby="export-title">
               <label><input type="radio" name="format" value="png" checked><span>PNG</span></label>
               <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
               <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
             </div>
-            <div class="pair">
-              <label for="width">幅
-                <span class="unit"><input id="width" name="width" type="number" min="1" max="1000000" value="1200" required><span>px</span></span>
-              </label>
-              <label for="height">高さ
-                <span class="unit"><input id="height" name="height" type="number" min="1" max="1000000" value="280" required><span>px</span></span>
-              </label>
-            </div>
-            <button type="button" id="fit-text" class="ghost">文字に合わせる</button>
-            <p class="field-status" id="export-status" role="status"></p>
           </div>
-        </details>
+          <p class="field-status" id="export-status" role="status"></p>
+        </section>
         <details class="panel" aria-labelledby="text-title" open>
           <summary><h3 id="text-title">テキスト</h3></summary>
           <div class="panel-content">
@@ -119,11 +110,88 @@
                 <span class="sr-only">両端揃え（伸長）</span>
               </label>
             </div>
+          </div>
+        </details>
+        <details class="panel" aria-labelledby="layout-title" open>
+          <summary><h3 id="layout-title">レイアウト</h3></summary>
+          <div class="panel-content">
+            <div class="segments layout-mode" role="radiogroup" aria-label="サイズの指定方法">
+              <label><input type="radio" name="layoutMode" value="image" checked><span>画像サイズ指定</span></label>
+              <label><input type="radio" name="layoutMode" value="font"><span>文字サイズ指定</span></label>
+              <label><input type="radio" name="layoutMode" value="both"><span>両方指定</span></label>
+            </div>
+            <fieldset class="pair layout-fields" id="image-size-fields" aria-label="画像サイズ">
+              <label for="width">幅
+                <span class="unit"><input id="width" name="width" type="number" min="1" max="1000000" value="1200" required><span>px</span></span>
+              </label>
+              <label for="height">高さ
+                <span class="unit"><input id="height" name="height" type="number" min="1" max="1000000" value="280" required><span>px</span></span>
+              </label>
+            </fieldset>
+            <div class="pair" id="auto-image-size" hidden>
+              <label for="layout-width">幅（自動）
+                <span class="unit"><input id="layout-width" type="text" readonly><span>px</span></span>
+              </label>
+              <label for="layout-height">高さ（自動）
+                <span class="unit"><input id="layout-height" type="text" readonly><span>px</span></span>
+              </label>
+            </div>
+            <div class="split" id="font-size-field" hidden>
+              <label for="font-size">文字サイズ</label>
+              <div class="unit layout-size">
+                <input id="font-size" name="fontSize" type="number" min="0.1" max="16384" step="any" inputmode="decimal" value="100" disabled required>
+                <span>px</span>
+              </div>
+            </div>
+            <div class="split" id="auto-font-size">
+              <label for="layout-font-size">文字サイズ（自動）</label>
+              <div class="unit layout-size">
+                <input id="layout-font-size" type="text" readonly>
+                <span>px</span>
+              </div>
+            </div>
+            <fieldset class="layout-fields" id="padding-controls" aria-labelledby="padding-title">
+              <div class="split">
+                <span id="padding-title">余白</span>
+                <div class="segments" role="radiogroup" aria-labelledby="padding-title">
+                  <label><input type="radio" name="paddingMode" value="all" checked><span>全方向</span></label>
+                  <label><input type="radio" name="paddingMode" value="axes"><span>横縦</span></label>
+                  <label><input type="radio" name="paddingMode" value="sides"><span>左右上下</span></label>
+                </div>
+              </div>
+              <fieldset class="layout-fields" data-padding-mode="all" aria-labelledby="padding-title">
+                <label class="split" for="padding">全方向
+                  <span class="unit layout-size"><input id="padding" name="padding" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                </label>
+              </fieldset>
+              <fieldset class="pair layout-fields" data-padding-mode="axes" aria-labelledby="padding-title" disabled hidden>
+                <label for="padding-horizontal">横（左右）
+                  <span class="unit"><input id="padding-horizontal" name="paddingHorizontal" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                </label>
+                <label for="padding-vertical">縦（上下）
+                  <span class="unit"><input id="padding-vertical" name="paddingVertical" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                </label>
+              </fieldset>
+              <fieldset class="pair layout-fields" data-padding-mode="sides" aria-labelledby="padding-title" disabled hidden>
+                <label for="padding-left">左
+                  <span class="unit"><input id="padding-left" name="paddingLeft" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                </label>
+                <label for="padding-right">右
+                  <span class="unit"><input id="padding-right" name="paddingRight" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                </label>
+                <label for="padding-top">上
+                  <span class="unit"><input id="padding-top" name="paddingTop" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                </label>
+                <label for="padding-bottom">下
+                  <span class="unit"><input id="padding-bottom" name="paddingBottom" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                </label>
+              </fieldset>
+            </fieldset>
             <div class="pair">
-              <label for="text-offset-x">横方向のオフセット
+              <label for="text-offset-x">横オフセット
                 <span class="unit"><input id="text-offset-x" name="textOffsetX" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
               </label>
-              <label for="text-offset-y">縦方向のオフセット
+              <label for="text-offset-y">縦オフセット
                 <span class="unit"><input id="text-offset-y" name="textOffsetY" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
               </label>
             </div>
@@ -173,24 +241,28 @@
               <button type="button" id="load-url" class="ghost">読込</button>
             </div>
             <p id="font-status" class="field-status" role="status"></p>
-            <div class="split">
-              <label for="font-size">フォントサイズ</label>
-              <div class="unit font-size">
-                <input id="font-size" name="fontSize" type="number" min="0.1" max="16384" step="any" inputmode="decimal" placeholder="自動">
-                <span>px</span>
-              </div>
-            </div>
             <div class="pair">
               <label for="weight">ウェイト
                 <select id="weight" name="weight">
                   <option value="100">100</option><option value="200">200</option><option value="300">300</option>
-                  <option value="400" selected>400</option><option value="500">500</option><option value="600">600</option>
-                  <option value="700">700</option><option value="800">800</option><option value="900">900</option>
+                  <option value="400">400</option><option value="500">500</option><option value="600">600</option>
+                  <option value="700" selected>700</option><option value="800">800</option><option value="900">900</option>
                 </select>
               </label>
               <div class="style-control">
-                <span>スタイル</span>
-                <label class="checkbox-label"><input type="checkbox" id="italic" name="italic">イタリック</label>
+                <span id="font-style-label">スタイル</span>
+                <div class="segments font-style" role="radiogroup" aria-labelledby="font-style-label">
+                  <label title="通常">
+                    <input type="radio" name="fontStyle" value="normal" checked>
+                    <span class="style-icon" aria-hidden="true">A</span>
+                    <span class="sr-only">通常</span>
+                  </label>
+                  <label title="イタリック">
+                    <input type="radio" name="fontStyle" value="italic">
+                    <span class="style-icon italic" aria-hidden="true">I</span>
+                    <span class="sr-only">イタリック</span>
+                  </label>
+                </div>
               </div>
             </div>
             <div class="metrics">
@@ -257,10 +329,10 @@
               </label>
             </div>
             <div class="pair">
-              <label for="shadow-offset-x">横のオフセット
+              <label for="shadow-offset-x">横オフセット
                 <span class="unit"><input id="shadow-offset-x" name="shadowOffsetX" type="number" min="-16384" max="16384" step="any" value="4" required><span>px</span></span>
               </label>
-              <label for="shadow-offset-y">縦のオフセット
+              <label for="shadow-offset-y">縦オフセット
                 <span class="unit"><input id="shadow-offset-y" name="shadowOffsetY" type="number" min="-16384" max="16384" step="any" value="4" required><span>px</span></span>
               </label>
             </div>

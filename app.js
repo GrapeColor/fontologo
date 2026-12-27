@@ -1,10 +1,11 @@
 import { loadLogoFont, releaseLogoFont } from './fonts.js';
-import { drawLogo, createLogoSvg, fitLogoToText } from './render.js?v=4';
+import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=7';
 import { createPaintEditor } from './paint-editor.js?v=5';
 
 const find = (id) => document.getElementById(id);
 const form = find('editor');
 const fields = form.elements;
+const paddingGroups = [...form.querySelectorAll('[data-padding-mode]')];
 const canvas = find('preview');
 const artboard = find('artboard');
 const viewport = find('viewport');
@@ -15,7 +16,10 @@ const zoomOptions = [...zoomPresets.children];
 const minZoom = 0.001;
 const fontUrl = find('font-url');
 const saveButton = find('save');
-const fitTextButton = find('fit-text');
+const dimensionsOutput = find('dimensions');
+const layoutWidth = find('layout-width');
+const layoutHeight = find('layout-height');
+const layoutFontSize = find('layout-font-size');
 const fontStatus = find('font-status');
 const status = find('status');
 const exportStatus = find('export-status');
@@ -65,7 +69,6 @@ let displayedZoom = 100;
 let maxZoom = Infinity;
 let activeZoomOption = -1;
 let renderFrame;
-let fittedScale;
 
 function report(element, message, error = false) {
   element.textContent = message;
@@ -74,7 +77,6 @@ function report(element, message, error = false) {
 
 function updateSaveButton() {
   saveButton.disabled = exporting || Boolean(pendingFont);
-  fitTextButton.disabled = Boolean(pendingFont);
 }
 
 function readNumber(name) {
@@ -94,7 +96,22 @@ function readEffect(name) {
   };
 }
 
+function readPadding(mode) {
+  if (mode === 'sides') {
+    return {
+      top: readNumber('paddingTop'),
+      bottom: readNumber('paddingBottom'),
+      left: readNumber('paddingLeft'),
+      right: readNumber('paddingRight'),
+    };
+  }
+  const vertical = readNumber(mode === 'axes' ? 'paddingVertical' : 'padding');
+  const horizontal = mode === 'axes' ? readNumber('paddingHorizontal') : vertical;
+  return { top: vertical, bottom: vertical, left: horizontal, right: horizontal };
+}
+
 function readDesign() {
+  const layoutMode = fields.layoutMode.value;
   const shadow = readEffect('shadow');
   if (shadow) {
     shadow.offsetX = readNumber('shadowOffsetX');
@@ -106,8 +123,8 @@ function readDesign() {
     textOffsetX: readNumber('textOffsetX'),
     textOffsetY: readNumber('textOffsetY'),
     weight: Number(fields.weight.value),
-    style: fields.italic.checked ? 'italic' : 'normal',
-    fontSize: fields.fontSize.value ? readNumber('fontSize') : undefined,
+    style: fields.fontStyle.value,
+    fontSize: layoutMode === 'image' ? undefined : readNumber('fontSize'),
     spacing: readNumber('spacing'),
     lineHeight: readNumber('lineHeight'),
     stretch: readNumber('stretch') / 100,
@@ -116,27 +133,31 @@ function readDesign() {
     outline: readEffect('outline'),
     shadow,
     font: fonts.get(fields.source.value) ?? { family: fields.system.value, css: '' },
-    width: Math.round(readNumber('width')),
-    height: Math.round(readNumber('height')),
-    fittedScale,
+    width: layoutMode === 'font' ? undefined : Math.round(readNumber('width')),
+    height: layoutMode === 'font' ? undefined : Math.round(readNumber('height')),
+    padding: layoutMode === 'both' ? undefined : readPadding(fields.paddingMode.value),
   };
 }
 
 function render(syncZoom = false) {
   const design = readDesign();
-  const dimensions = design.width + ' × ' + design.height + ' px';
-  if (find('dimensions').value !== dimensions) find('dimensions').value = dimensions;
+  const geometry = layoutLogo(design);
+  const { width, height, fontSize, scale } = geometry;
+  const dimensions = width + ' × ' + height + ' px';
+  if (dimensionsOutput.value !== dimensions) dimensionsOutput.value = dimensions;
+  layoutWidth.value = width;
+  layoutHeight.value = height;
+  layoutFontSize.value = Number((fontSize * scale).toPrecision(4));
 
   const gutter = parseFloat(getComputedStyle(artboard.parentElement).paddingLeft) * 2;
   const fit = Math.min(
-    Math.max(1, viewport.clientWidth - gutter) / design.width,
-    Math.max(1, viewport.clientHeight - gutter) / design.height,
+    Math.max(1, viewport.clientWidth - gutter) / width,
+    Math.max(1, viewport.clientHeight - gutter) / height,
   );
-  maxZoom = 100 * 10_000_000 / Math.max(design.width, design.height);
+  maxZoom = 100 * 10_000_000 / Math.max(width, height);
   displayedZoom = manualZoom === null ? fit * 100 : Math.min(manualZoom, maxZoom);
-  const scale = displayedZoom / 100;
-  const displayWidth = design.width * scale;
-  const displayHeight = design.height * scale;
+  const displayWidth = width * displayedZoom / 100;
+  const displayHeight = height * displayedZoom / 100;
   artboard.style.width = Math.max(1, displayWidth) + 'px';
   artboard.style.height = Math.max(1, displayHeight) + 'px';
   if (syncZoom || document.activeElement !== zoomInput) {
@@ -144,11 +165,11 @@ function render(syncZoom = false) {
   }
 
   const pixelRatio = Math.min(devicePixelRatio || 1, 1800 / Math.max(displayWidth, displayHeight));
-  const width = Math.max(1, Math.round(displayWidth * pixelRatio));
-  const height = Math.max(1, Math.round(displayHeight * pixelRatio));
-  if (canvas.width !== width) canvas.width = width;
-  if (canvas.height !== height) canvas.height = height;
-  drawLogo(canvas, design);
+  const previewWidth = Math.max(1, Math.round(displayWidth * pixelRatio));
+  const previewHeight = Math.max(1, Math.round(displayHeight * pixelRatio));
+  if (canvas.width !== previewWidth) canvas.width = previewWidth;
+  if (canvas.height !== previewHeight) canvas.height = previewHeight;
+  drawLogo(canvas, design, geometry);
 }
 
 function scheduleRender() {
@@ -236,6 +257,45 @@ function refreshEffectControls(name) {
   controls.disabled = !enabled;
 }
 
+function refreshLayoutControls() {
+  const mode = fields.layoutMode.value;
+  const autoImageSize = mode === 'font';
+  const autoFontSize = mode === 'image';
+  const imageFields = find('image-size-fields');
+  imageFields.disabled = autoImageSize;
+  imageFields.hidden = autoImageSize;
+  fields.fontSize.disabled = autoFontSize;
+  find('font-size-field').hidden = autoFontSize;
+  find('auto-font-size').hidden = !autoFontSize;
+  find('auto-image-size').hidden = !autoImageSize;
+  const paddingControls = find('padding-controls');
+  paddingControls.hidden = mode === 'both';
+  paddingControls.disabled = mode === 'both';
+}
+
+function refreshPaddingControls() {
+  for (const group of paddingGroups) {
+    const inactive = group.dataset.paddingMode !== fields.paddingMode.value;
+    group.hidden = inactive;
+    group.disabled = inactive;
+  }
+}
+
+function changePaddingMode() {
+  const previousGroup = paddingGroups.find(group => !group.disabled);
+  const { top, bottom, left, right } = readPadding(previousGroup.dataset.paddingMode);
+  const vertical = (top + bottom) / 2;
+  const horizontal = (left + right) / 2;
+  fields.padding.value = (vertical + horizontal) / 2;
+  fields.paddingVertical.value = vertical;
+  fields.paddingHorizontal.value = horizontal;
+  fields.paddingTop.value = top;
+  fields.paddingBottom.value = bottom;
+  fields.paddingLeft.value = left;
+  fields.paddingRight.value = right;
+  refreshPaddingControls();
+}
+
 for (const name of textEffects) {
   fields[name + 'Enabled'].addEventListener('input', () => refreshEffectControls(name));
   refreshEffectControls(name);
@@ -250,7 +310,8 @@ for (const slider of form.querySelectorAll('[data-target]')) {
 }
 
 form.addEventListener('input', (event) => {
-  if (['width', 'height', 'fontSize'].includes(event.target.name)) fittedScale = undefined;
+  if (event.target.name === 'layoutMode') refreshLayoutControls();
+  if (event.target.name === 'paddingMode') changePaddingMode();
   if (event.target.name === 'source') {
     cancelFontLoad();
     refreshSource();
@@ -275,7 +336,11 @@ function highlightZoomOption(index) {
     option.setAttribute('aria-selected', String(position === index));
   });
   if (index < 0) zoomInput.removeAttribute('aria-activedescendant');
-  else zoomInput.setAttribute('aria-activedescendant', zoomOptions[index].id);
+  else {
+    const option = zoomOptions[index];
+    zoomInput.setAttribute('aria-activedescendant', option.id);
+    option.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 function showZoomPresets(open) {
@@ -361,28 +426,6 @@ zoomInput.addEventListener('keydown', (event) => {
 find('zoom-in').addEventListener('click', () => setZoom(displayedZoom * 1.25));
 find('zoom-out').addEventListener('click', () => setZoom(Math.max(minZoom, displayedZoom / 1.25)));
 find('fit').addEventListener('click', () => setZoom(null));
-fitTextButton.addEventListener('click', () => {
-  const design = readDesign();
-  const fitted = fitLogoToText(design);
-  if (!fitted) {
-    report(exportStatus, '描画するテキストを入力してください。', true);
-    return;
-  }
-  if (fitted.width > Number(fields.width.max) || fitted.height > Number(fields.height.max)) {
-    report(exportStatus, '描画範囲が出力サイズの上限を超えています。フォントサイズを小さくしてください。', true);
-    return;
-  }
-  fields.width.value = fitted.width;
-  fields.height.value = fitted.height;
-  fields.textOffsetX.value = 0;
-  fields.textOffsetY.value = 0;
-  fittedScale = fitted.scale;
-  report(exportStatus, design.textOffsetX === 0 && design.textOffsetY === 0
-    ? '幅と高さを文字に合わせました。'
-    : '幅と高さを文字に合わせ、オフセットを 0 px に戻しました。');
-  report(status, '');
-  setZoom(null);
-});
 find('reset').addEventListener('click', () => {
   cancelFontLoad();
   for (const font of fonts.values()) releaseLogoFont(font);
@@ -390,7 +433,8 @@ find('reset').addEventListener('click', () => {
   form.reset();
   paints.reset();
   textEffects.forEach(refreshEffectControls);
-  fittedScale = undefined;
+  refreshLayoutControls();
+  refreshPaddingControls();
   report(status, '');
   report(exportStatus, '');
   refreshSource();
@@ -408,11 +452,11 @@ function download(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-function encodeRaster(design, type) {
+function encodeRaster(design, geometry, type) {
   const output = document.createElement('canvas');
-  output.width = design.width;
-  output.height = design.height;
-  drawLogo(output, design);
+  output.width = geometry.width;
+  output.height = geometry.height;
+  drawLogo(output, design, geometry);
   return new Promise((resolve) => output.toBlob(resolve, type, 1));
 }
 
@@ -421,15 +465,21 @@ form.addEventListener('submit', async (event) => {
   if (saveButton.disabled) return;
 
   const design = readDesign();
+  const geometry = layoutLogo(design);
   const format = fields.format.value;
   const rasterType = format === 'svg' ? null : 'image/' + format;
   const maxSide = format === 'webp' ? 16383 : 16384;
-  const { width, height } = design;
-  if (rasterType && (width > maxSide || height > maxSide || width * height > 32_000_000)) {
+  const { width, height } = geometry;
+  let sizeError;
+  if (!rasterType && (width > Number(fields.width.max) || height > Number(fields.height.max))) {
+    sizeError = 'SVG は各辺 1,000,000 px 以下で保存できます。';
+  } else if (rasterType && (width > maxSide || height > maxSide || width * height > 32_000_000)) {
     const label = format === 'webp' ? 'WebP' : 'PNG';
-    const message = label + ' は各辺 ' + maxSide.toLocaleString('ja-JP') + ' px 以下、合計 3,200 万画素以下で保存できます。';
-    report(exportStatus, message, true);
-    report(status, message, true);
+    sizeError = label + ' は各辺 ' + maxSide.toLocaleString('ja-JP') + ' px 以下、合計 3,200 万画素以下で保存できます。';
+  }
+  if (sizeError) {
+    report(exportStatus, sizeError, true);
+    report(status, sizeError, true);
     return;
   }
 
@@ -438,8 +488,8 @@ form.addEventListener('submit', async (event) => {
   report(status, '画像を作成中…');
   try {
     const blob = rasterType
-      ? await encodeRaster(design, rasterType)
-      : new Blob([createLogoSvg(design)], { type: 'image/svg+xml;charset=utf-8' });
+      ? await encodeRaster(design, geometry, rasterType)
+      : new Blob([createLogoSvg(design, geometry)], { type: 'image/svg+xml;charset=utf-8' });
     if (!blob) throw new Error('Image data is unavailable.');
     if (rasterType && blob.type !== rasterType) {
       report(status, 'このブラウザーでは WebP で保存できません。PNG または SVG を選んでください。', true);
@@ -458,6 +508,8 @@ form.addEventListener('submit', async (event) => {
 });
 
 new ResizeObserver(scheduleRender).observe(viewport);
+refreshLayoutControls();
+refreshPaddingControls();
 refreshSource();
 
 if ('serviceWorker' in navigator) {
