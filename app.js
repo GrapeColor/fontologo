@@ -106,7 +106,7 @@ function readDesign() {
     textOffsetX: readNumber('textOffsetX'),
     textOffsetY: readNumber('textOffsetY'),
     weight: Number(fields.weight.value),
-    style: fields.style.value,
+    style: fields.italic.checked ? 'italic' : 'normal',
     fontSize: fields.fontSize.value ? readNumber('fontSize') : undefined,
     spacing: readNumber('spacing'),
     lineHeight: readNumber('lineHeight'),
@@ -259,6 +259,11 @@ form.addEventListener('input', (event) => {
   report(status, '');
   scheduleRender();
 });
+
+form.addEventListener('invalid', (event) => {
+  const panel = event.target.closest('details');
+  if (panel) panel.open = true;
+}, { capture: true });
 
 function zoomText() {
   return String(manualZoom === null ? Number(displayedZoom.toPrecision(4)) : displayedZoom);

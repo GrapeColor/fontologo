@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=5">
-  <script type="module" src="./app.js?v=5"></script>
+  <link rel="stylesheet" href="./styles.css?v=8">
+  <script type="module" src="./app.js?v=7"></script>
 </head>
 <body>
   <header class="topbar">
@@ -63,155 +63,160 @@
     </section>
     <aside class="inspector" aria-label="編集">
       <form id="editor">
-        <section class="panel export" aria-labelledby="export-title">
-          <div class="split">
-            <h3 id="export-title">出力設定</h3>
-            <div class="segments" role="group" aria-label="画像形式">
+        <details class="panel" aria-labelledby="export-title" open>
+          <summary><h3 id="export-title">出力設定</h3></summary>
+          <div class="panel-content">
+            <div class="segments panel-control" role="group" aria-label="画像形式">
               <label><input type="radio" name="format" value="png" checked><span>PNG</span></label>
               <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
               <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
             </div>
+            <div class="pair">
+              <label for="width">幅
+                <span class="unit"><input id="width" name="width" type="number" min="1" max="1000000" value="1200" required><span>px</span></span>
+              </label>
+              <label for="height">高さ
+                <span class="unit"><input id="height" name="height" type="number" min="1" max="1000000" value="280" required><span>px</span></span>
+              </label>
+            </div>
+            <button type="button" id="fit-text" class="ghost">文字に合わせる</button>
+            <p class="field-status" id="export-status" role="status"></p>
           </div>
-          <div class="pair">
-            <label for="width">幅
-              <span class="unit"><input id="width" name="width" type="number" min="1" max="1000000" value="1200" required><span>px</span></span>
-            </label>
-            <label for="height">高さ
-              <span class="unit"><input id="height" name="height" type="number" min="1" max="1000000" value="280" required><span>px</span></span>
-            </label>
-          </div>
-          <button type="button" id="fit-text" class="ghost">文字に合わせる</button>
-          <p class="field-status" id="export-status" role="status"></p>
-        </section>
-        <section class="panel" aria-label="テキスト">
-          <label class="strong" for="text">テキスト</label>
-          <textarea id="text" name="text" rows="2" spellcheck="false">fontologo</textarea>
-          <div class="segments align" role="radiogroup" aria-label="配置">
-            <label title="左揃え"><input type="radio" name="align" value="left"><span class="align-icon left" aria-hidden="true"></span><span class="sr-only">左揃え</span></label>
-            <label title="中央揃え"><input type="radio" name="align" value="center" checked><span class="align-icon" aria-hidden="true"></span><span class="sr-only">中央揃え</span></label>
-            <label title="右揃え"><input type="radio" name="align" value="right"><span class="align-icon right" aria-hidden="true"></span><span class="sr-only">右揃え</span></label>
-            <label title="両端揃え（均等）">
-              <input type="radio" name="align" value="justify-spacing">
-              <span class="align-icon" aria-hidden="true">
-                <svg width="20" height="15" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" focusable="false">
-                  <path d="M3 4h18M3 9h3m4.5 0h3m4.5 0h3M3 14h18"/>
-                </svg>
-              </span>
-              <span class="sr-only">両端揃え（均等）</span>
-            </label>
-            <label title="両端揃え（縮小）">
-              <input type="radio" name="align" value="justify-compress">
-              <span class="align-icon" aria-hidden="true">
-                <svg width="20" height="15" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                  <path d="M3 4h18M3 9h7m-2.5-2.5L10 9l-2.5 2.5M21 9h-7m2.5-2.5L14 9l2.5 2.5M8 14h8"/>
-                </svg>
-              </span>
-              <span class="sr-only">両端揃え（縮小）</span>
-            </label>
-            <label title="両端揃え（伸長）">
-              <input type="radio" name="align" value="justify-stretch">
-              <span class="align-icon" aria-hidden="true">
-                <svg width="20" height="15" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                  <path d="M8 4h8M10 9H3m2.5-2.5L3 9l2.5 2.5M14 9h7m-2.5-2.5L21 9l-2.5 2.5M3 14h18"/>
-                </svg>
-              </span>
-              <span class="sr-only">両端揃え（伸長）</span>
-            </label>
-          </div>
-          <div class="pair">
-            <label for="text-offset-x">横方向のオフセット
-              <span class="unit"><input id="text-offset-x" name="textOffsetX" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
-            </label>
-            <label for="text-offset-y">縦方向のオフセット
-              <span class="unit"><input id="text-offset-y" name="textOffsetY" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
-            </label>
-          </div>
-        </section>
-        <section class="panel" aria-labelledby="colors-title">
-          <h3 id="colors-title">カラー</h3>
-          <div class="split paint-row">
-            <span id="foreground-paint-label">文字色</span>
-            <button type="button" class="paint-button" id="foreground-paint" aria-haspopup="dialog" aria-labelledby="foreground-paint-label foreground-paint-value" data-paint="foreground" data-hex="#000000" data-alpha="100">
-              <span class="paint-swatch" aria-hidden="true"><span></span></span>
-              <span id="foreground-paint-value" class="paint-value">#000000 · 100%</span>
-            </button>
-          </div>
-          <div class="split paint-row">
-            <span id="background-paint-label">背景色</span>
-            <button type="button" class="paint-button" id="background-paint" aria-haspopup="dialog" aria-labelledby="background-paint-label background-paint-value" data-paint="background" data-hex="#FFFFFF" data-alpha="0">
-              <span class="paint-swatch" aria-hidden="true"><span></span></span>
-              <span id="background-paint-value" class="paint-value">#FFFFFF · 0%</span>
-            </button>
-          </div>
-        </section>
-        <section class="panel" aria-labelledby="type-title">
-          <h3 id="type-title">書体</h3>
-          <div class="segments source" role="group" aria-label="フォントの読み込み元">
-            <label><input type="radio" name="source" value="system" checked><span>標準</span></label>
-            <label><input type="radio" name="source" value="file"><span>ファイル</span></label>
-            <label><input type="radio" name="source" value="url"><span>URL</span></label>
-          </div>
-          <div id="system-panel">
-            <select id="system" name="system" aria-label="標準フォント">
-              <option value="Georgia, serif">Georgia / Serif</option>
-              <option value="Arial, sans-serif">Arial / Sans Serif</option>
-              <option value="ui-monospace, monospace">Monospace</option>
-              <option value="serif">Serif</option>
-              <option value="sans-serif" selected>Sans Serif</option>
-            </select>
-          </div>
-          <div id="file-panel" hidden>
-            <input type="file" id="font-file" accept=".woff,.woff2,.ttf,.otf" aria-label="フォントファイル">
-          </div>
-          <div id="url-panel" class="url-panel" hidden>
-            <input type="text" inputmode="url" id="font-url" aria-label="フォントのURL" placeholder="https://fonts.googleapis.com/…" autocomplete="off" spellcheck="false">
-            <button type="button" id="load-url" class="ghost">読込</button>
-          </div>
-          <p id="font-status" class="field-status" role="status"></p>
-          <div class="split">
-            <label for="font-size">フォントサイズ</label>
-            <div class="unit font-size">
-              <input id="font-size" name="fontSize" type="number" min="0.1" max="16384" step="any" inputmode="decimal" placeholder="自動">
-              <span>px</span>
+        </details>
+        <details class="panel" aria-labelledby="text-title" open>
+          <summary><h3 id="text-title">テキスト</h3></summary>
+          <div class="panel-content">
+            <textarea aria-labelledby="text-title" id="text" name="text" rows="2" spellcheck="false">fontologo</textarea>
+            <div class="segments align" role="radiogroup" aria-label="配置">
+              <label title="左揃え"><input type="radio" name="align" value="left"><span class="align-icon left" aria-hidden="true"></span><span class="sr-only">左揃え</span></label>
+              <label title="中央揃え"><input type="radio" name="align" value="center" checked><span class="align-icon" aria-hidden="true"></span><span class="sr-only">中央揃え</span></label>
+              <label title="右揃え"><input type="radio" name="align" value="right"><span class="align-icon right" aria-hidden="true"></span><span class="sr-only">右揃え</span></label>
+              <label title="両端揃え（均等）">
+                <input type="radio" name="align" value="justify-spacing">
+                <span class="align-icon" aria-hidden="true">
+                  <svg width="20" height="15" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" focusable="false">
+                    <path d="M3 4h18M3 9h3m4.5 0h3m4.5 0h3M3 14h18"/>
+                  </svg>
+                </span>
+                <span class="sr-only">両端揃え（均等）</span>
+              </label>
+              <label title="両端揃え（縮小）">
+                <input type="radio" name="align" value="justify-compress">
+                <span class="align-icon" aria-hidden="true">
+                  <svg width="20" height="15" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M3 4h18M3 9h7m-2.5-2.5L10 9l-2.5 2.5M21 9h-7m2.5-2.5L14 9l2.5 2.5M8 14h8"/>
+                  </svg>
+                </span>
+                <span class="sr-only">両端揃え（縮小）</span>
+              </label>
+              <label title="両端揃え（伸長）">
+                <input type="radio" name="align" value="justify-stretch">
+                <span class="align-icon" aria-hidden="true">
+                  <svg width="20" height="15" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                    <path d="M8 4h8M10 9H3m2.5-2.5L3 9l2.5 2.5M14 9h7m-2.5-2.5L21 9l-2.5 2.5M3 14h18"/>
+                  </svg>
+                </span>
+                <span class="sr-only">両端揃え（伸長）</span>
+              </label>
+            </div>
+            <div class="pair">
+              <label for="text-offset-x">横方向のオフセット
+                <span class="unit"><input id="text-offset-x" name="textOffsetX" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
+              </label>
+              <label for="text-offset-y">縦方向のオフセット
+                <span class="unit"><input id="text-offset-y" name="textOffsetY" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
+              </label>
             </div>
           </div>
-          <div class="pair">
-            <label for="weight">ウェイト
-              <select id="weight" name="weight">
-                <option value="100">100</option><option value="200">200</option><option value="300">300</option>
-                <option value="400" selected>400</option><option value="500">500</option><option value="600">600</option>
-                <option value="700">700</option><option value="800">800</option><option value="900">900</option>
+        </details>
+        <details class="panel" aria-labelledby="colors-title" open>
+          <summary><h3 id="colors-title">カラー</h3></summary>
+          <div class="panel-content">
+            <div class="split paint-row">
+              <span id="foreground-paint-label">文字色</span>
+              <button type="button" class="paint-button" id="foreground-paint" aria-haspopup="dialog" aria-labelledby="foreground-paint-label foreground-paint-value" data-paint="foreground" data-hex="#000000" data-alpha="100">
+                <span class="paint-swatch" aria-hidden="true"><span></span></span>
+                <span id="foreground-paint-value" class="paint-value">#000000 · 100%</span>
+              </button>
+            </div>
+            <div class="split paint-row">
+              <span id="background-paint-label">背景色</span>
+              <button type="button" class="paint-button" id="background-paint" aria-haspopup="dialog" aria-labelledby="background-paint-label background-paint-value" data-paint="background" data-hex="#FFFFFF" data-alpha="0">
+                <span class="paint-swatch" aria-hidden="true"><span></span></span>
+                <span id="background-paint-value" class="paint-value">#FFFFFF · 0%</span>
+              </button>
+            </div>
+          </div>
+        </details>
+        <details class="panel" aria-labelledby="type-title" open>
+          <summary><h3 id="type-title">書体</h3></summary>
+          <div class="panel-content">
+            <div class="segments source" role="group" aria-label="フォントの読み込み元">
+              <label><input type="radio" name="source" value="system" checked><span>標準</span></label>
+              <label><input type="radio" name="source" value="file"><span>ファイル</span></label>
+              <label><input type="radio" name="source" value="url"><span>URL</span></label>
+            </div>
+            <div id="system-panel">
+              <select id="system" name="system" aria-label="標準フォント">
+                <option value="Georgia, serif">Georgia / Serif</option>
+                <option value="Arial, sans-serif">Arial / Sans Serif</option>
+                <option value="ui-monospace, monospace">Monospace</option>
+                <option value="serif">Serif</option>
+                <option value="sans-serif" selected>Sans Serif</option>
               </select>
-            </label>
-            <label for="style">スタイル
-              <select id="style" name="style">
-                <option value="normal">標準</option><option value="italic">イタリック</option><option value="oblique">斜体</option>
-              </select>
-            </label>
-          </div>
-          <div class="metrics">
-            <div class="metric">
-              <label for="spacing">文字間</label>
-              <input type="range" data-target="spacing" min="-0.2" max="0.5" step="0.01" value="0" aria-label="文字間のスライダー">
-              <div class="unit"><input id="spacing" name="spacing" type="number" min="-0.2" max="0.5" step="0.01" value="0" required><span>em</span></div>
             </div>
-            <div class="metric">
-              <label for="line-height">行間</label>
-              <input type="range" data-target="line-height" min="0.5" max="3" step="0.01" value="0.95" aria-label="行間のスライダー">
-              <div class="unit"><input id="line-height" name="lineHeight" type="number" min="0.5" max="3" step="0.01" value="0.95" required><span>em</span></div>
+            <div id="file-panel" hidden>
+              <input type="file" id="font-file" accept=".woff,.woff2,.ttf,.otf" aria-label="フォントファイル">
             </div>
-            <div class="metric">
-              <label for="stretch">横・縦比</label>
-              <input type="range" data-target="stretch" min="25" max="300" step="1" value="100" aria-label="横・縦比のスライダー">
-              <div class="unit"><input id="stretch" name="stretch" type="number" min="25" max="300" step="1" value="100" required><span>%</span></div>
+            <div id="url-panel" class="url-panel" hidden>
+              <input type="text" inputmode="url" id="font-url" aria-label="フォントのURL" placeholder="https://fonts.googleapis.com/…" autocomplete="off" spellcheck="false">
+              <button type="button" id="load-url" class="ghost">読込</button>
+            </div>
+            <p id="font-status" class="field-status" role="status"></p>
+            <div class="split">
+              <label for="font-size">フォントサイズ</label>
+              <div class="unit font-size">
+                <input id="font-size" name="fontSize" type="number" min="0.1" max="16384" step="any" inputmode="decimal" placeholder="自動">
+                <span>px</span>
+              </div>
+            </div>
+            <div class="pair">
+              <label for="weight">ウェイト
+                <select id="weight" name="weight">
+                  <option value="100">100</option><option value="200">200</option><option value="300">300</option>
+                  <option value="400" selected>400</option><option value="500">500</option><option value="600">600</option>
+                  <option value="700">700</option><option value="800">800</option><option value="900">900</option>
+                </select>
+              </label>
+              <div class="style-control">
+                <span>スタイル</span>
+                <label class="checkbox-label"><input type="checkbox" id="italic" name="italic">イタリック</label>
+              </div>
+            </div>
+            <div class="metrics">
+              <div class="metric">
+                <label for="spacing">文字間</label>
+                <input type="range" data-target="spacing" min="-0.2" max="0.5" step="0.01" value="0" aria-label="文字間のスライダー">
+                <div class="unit"><input id="spacing" name="spacing" type="number" min="-0.2" max="0.5" step="0.01" value="0" required><span>em</span></div>
+              </div>
+              <div class="metric">
+                <label for="line-height">行間</label>
+                <input type="range" data-target="line-height" min="0.5" max="3" step="0.01" value="0.95" aria-label="行間のスライダー">
+                <div class="unit"><input id="line-height" name="lineHeight" type="number" min="0.5" max="3" step="0.01" value="0.95" required><span>em</span></div>
+              </div>
+              <div class="metric">
+                <label for="stretch">横・縦比</label>
+                <input type="range" data-target="stretch" min="25" max="300" step="1" value="100" aria-label="横・縦比のスライダー">
+                <div class="unit"><input id="stretch" name="stretch" type="number" min="25" max="300" step="1" value="100" required><span>%</span></div>
+              </div>
             </div>
           </div>
-        </section>
-        <section class="panel" aria-labelledby="outline-title">
-          <div class="split">
-            <h3 id="outline-title">縁取り</h3>
-            <label class="effect-toggle"><input type="checkbox" id="outline-enabled" name="outlineEnabled" aria-label="縁取りを有効にする" aria-controls="outline-controls">有効</label>
-          </div>
+        </details>
+        <details class="panel" aria-labelledby="outline-title" open>
+          <summary aria-labelledby="outline-title">
+            <span class="panel-title" id="outline-title">縁取り</span>
+            <label class="checkbox-label"><input type="checkbox" id="outline-enabled" name="outlineEnabled" aria-label="縁取りを有効にする" aria-controls="outline-controls">有効</label>
+          </summary>
           <fieldset id="outline-controls" class="effect-controls" aria-labelledby="outline-title" disabled hidden>
             <div class="split paint-row">
               <span id="outline-paint-label">縁取りの色</span>
@@ -229,12 +234,12 @@
               </label>
             </div>
           </fieldset>
-        </section>
-        <section class="panel" aria-labelledby="shadow-title">
-          <div class="split">
-            <h3 id="shadow-title">影</h3>
-            <label class="effect-toggle"><input type="checkbox" id="shadow-enabled" name="shadowEnabled" aria-label="影を有効にする" aria-controls="shadow-controls">有効</label>
-          </div>
+        </details>
+        <details class="panel" aria-labelledby="shadow-title" open>
+          <summary aria-labelledby="shadow-title">
+            <span class="panel-title" id="shadow-title">影</span>
+            <label class="checkbox-label"><input type="checkbox" id="shadow-enabled" name="shadowEnabled" aria-label="影を有効にする" aria-controls="shadow-controls">有効</label>
+          </summary>
           <fieldset id="shadow-controls" class="effect-controls" aria-labelledby="shadow-title" disabled hidden>
             <div class="split paint-row">
               <span id="shadow-paint-label">影の色</span>
@@ -260,7 +265,7 @@
               </label>
             </div>
           </fieldset>
-        </section>
+        </details>
       </form>
     </aside>
   </main>
