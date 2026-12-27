@@ -1,9 +1,9 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=3';
 import { createFontPicker } from './font-picker.js?v=9';
 import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=26';
-import { createPaintEditor } from './paint-editor.js?v=35';
+import { createPaintEditor } from './paint-editor.js?v=40';
 import { openAssets, readPreference, writePreference } from './settings.js';
-import { enableRangeWheel, updateSliderProgress } from './slider.js?v=2';
+import { bindNumberSliderWheel, bindSliderWheel, enableNumberSliders, stepSliderValue, updateSliderProgress } from './slider.js?v=7';
 
 const find = (id) => document.getElementById(id);
 const form = find('editor');
@@ -30,6 +30,7 @@ const decorationControls = [...fields.decorationLine].map(toggle => {
 });
 const editableFields = [...form.querySelectorAll('input[name], select[name], textarea[name], #font-url, [data-target]')];
 const editorSliders = form.querySelectorAll('input[type="range"]');
+const pairedNumbers = new Set(Array.from(editorSliders, slider => slider.dataset.target));
 const paddingGroups = [...form.querySelectorAll('[data-padding-mode]')];
 const canvas = find('preview');
 const artboard = find('artboard');
@@ -699,10 +700,11 @@ for (const name of textEffects) {
   });
 }
 
-document.querySelectorAll('input[type="range"]').forEach(enableRangeWheel);
+enableNumberSliders(field => pairedNumbers.has(field.id) || field.matches('#image-rotation, .stop-position'));
 
 for (const slider of editorSliders) {
   const number = find(slider.dataset.target);
+  bindNumberSliderWheel(slider, () => number);
   slider.addEventListener('input', () => {
     number.value = slider.value;
     updateSliderProgress(slider);
@@ -902,6 +904,11 @@ function commitZoom() {
   return true;
 }
 
+bindSliderWheel(zoomSlider, direction => {
+  const step = displayedZoom < 1 || (displayedZoom === 1 && direction < 0) ? 0.1 : 1;
+  const next = Math.min(maxZoom, Math.max(minZoom, stepSliderValue(displayedZoom, direction, step)));
+  if (next !== displayedZoom) setZoom(next);
+});
 zoomSlider.addEventListener('input', () => setZoom(zoomSlider.valueAsNumber));
 zoomInput.addEventListener('input', () => {
   zoomInput.setCustomValidity('');

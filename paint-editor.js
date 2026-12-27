@@ -1,5 +1,5 @@
 import { defaultPatternCoverage, gradientStops, svgPattern } from './paint.js?v=8';
-import { bindSliderWheel, updateSliderProgress } from './slider.js?v=2';
+import { bindNumberSliderWheel, bindSliderWheel, updateSliderProgress } from './slider.js?v=7';
 
 const rainbowColors = {
   '赤': '#E73946',
@@ -646,6 +646,7 @@ export function createPaintEditor(compositeFields, onApply) {
     refreshPreview();
     field.focus();
   });
+  bindNumberSliderWheel(imageRotationSlider, () => imageRotation);
   imageRotationSlider.addEventListener('input', () => {
     imageRotation.value = imageRotationSlider.value;
     updateSliderProgress(imageRotationSlider);

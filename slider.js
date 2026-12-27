@@ -12,12 +12,151 @@ export function bindSliderWheel(slider, move) {
   }, { passive: false });
 }
 
-export function enableRangeWheel(slider) {
+export function stepSliderValue(value, direction, step) {
+  const decimals = String(step).split('.')[1]?.length ?? 0;
+  return Number(((Math.round(value / step) + direction) * step).toFixed(decimals));
+}
+
+export function bindNumberSliderWheel(slider, getField) {
   bindSliderWheel(slider, (direction) => {
-    const previous = slider.value;
-    slider.stepUp(direction);
-    if (slider.value === previous) return;
-    slider.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-    slider.dispatchEvent(new Event('change', { bubbles: true }));
+    const field = getField();
+    if (!field || field.matches(':disabled, [readonly]')) return;
+    const step = Number(slider.step || 1);
+    const fieldMin = field.min === '' ? -Infinity : Number(field.min);
+    const fieldMax = field.max === '' ? Infinity : Number(field.max);
+    const min = step === 1 ? Math.ceil(fieldMin) : fieldMin;
+    const max = step === 1 ? Math.floor(fieldMax) : fieldMax;
+    const previous = field.valueAsNumber;
+    const current = Number.isFinite(previous) ? previous : Number(field.defaultValue || slider.value);
+    const stepped = stepSliderValue(Math.min(max, Math.max(min, current)), direction, step);
+    const next = Math.min(max, Math.max(min, stepped));
+    if (!Number.isFinite(next) || next === previous) return;
+    field.valueAsNumber = next;
+    field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
   });
+}
+
+export function enableNumberSliders(hasSlider) {
+  const popup = document.createElement('span');
+  popup.className = 'number-slider-popup';
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  popup.append(slider);
+  let active;
+  bindNumberSliderWheel(slider, () => active?.field);
+
+  function commit() {
+    if (!active?.pendingChange) return;
+    active.pendingChange = false;
+    active.field.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function close(restoreFocus = false) {
+    if (!active) return;
+    const { field, timer } = active;
+    clearTimeout(timer);
+    commit();
+    active = undefined;
+    if (restoreFocus && document.activeElement === slider) field.focus({ preventScroll: true });
+    popup.remove();
+  }
+
+  function restartTimer() {
+    clearTimeout(active.timer);
+    active.timer = setTimeout(() => close(true), 2000);
+  }
+
+  function position() {
+    const field = active.field;
+    const { top, right, bottom } = field.getBoundingClientRect();
+    const { clientWidth, clientHeight } = document.documentElement;
+    const scroller = field.closest('.inspector, .paint-body')?.getBoundingClientRect();
+    if (bottom <= Math.max(0, scroller?.top ?? 0) || top >= Math.min(clientHeight, scroller?.bottom ?? clientHeight)) {
+      close();
+      return;
+    }
+    const { offsetWidth: width, offsetHeight: height } = popup;
+    popup.style.left = `${Math.max(4, Math.min(right - width, clientWidth - width - 4))}px`;
+    popup.style.top = `${bottom + height + 8 <= clientHeight ? bottom + 4 : Math.max(4, top - height - 4)}px`;
+  }
+
+  function syncSlider(resetRange = false) {
+    const { field } = active;
+    const fieldMin = Number(field.min || 0);
+    const fieldMax = Number(field.max || 100);
+    const wholeNumbers = Math.ceil(fieldMin) < Math.floor(fieldMax);
+    const min = wholeNumbers ? Math.ceil(fieldMin) : fieldMin;
+    const max = wholeNumbers ? Math.floor(fieldMax) : fieldMax;
+    const value = Math.max(min, Math.min(max, Number(field.value || field.defaultValue || min)));
+    if (resetRange) {
+      const radius = Math.max(100, Math.round(Math.abs(value) / 4));
+      slider.min = max - min > 1000 ? Math.max(min, Math.floor(value) - radius) : min;
+      slider.max = max - min > 1000 ? Math.min(max, Math.ceil(value) + radius) : max;
+      slider.step = wholeNumbers ? '1' : '0.01';
+    }
+    slider.valueAsNumber = value;
+    updateSliderProgress(slider);
+  }
+
+  document.addEventListener('dblclick', event => {
+    const field = event.target;
+    if (!field.matches('input[type="number"]:not(:disabled, [readonly])') || hasSlider(field)) return;
+    if (field !== active?.field) {
+      close();
+      active = { field, timer: undefined, pendingChange: false };
+      const anchor = field.closest('label') ?? field.closest('.unit') ?? field;
+      anchor.after(popup);
+      const label = field.getAttribute('aria-label') ?? field.labels?.[0]?.textContent.trim();
+      slider.setAttribute('aria-label', label ? label + 'のスライダー' : '数値のスライダー');
+      syncSlider(true);
+      position();
+    }
+    if (active) restartTimer();
+  });
+
+  document.addEventListener('focusout', event => {
+    if (!active || (event.target !== active.field && event.target !== slider)) return;
+    if (event.relatedTarget !== active.field && event.relatedTarget !== slider) close();
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!active) return;
+    if (event.target === active.field || popup.contains(event.target)) restartTimer();
+    else close();
+  }, true);
+  document.addEventListener('keydown', event => {
+    if (active && (event.target === active.field || event.target === slider)) restartTimer();
+  });
+  document.addEventListener('input', event => {
+    if (active && event.target === active.field) {
+      syncSlider();
+      restartTimer();
+    }
+  });
+  slider.addEventListener('pointerdown', () => slider.focus({ preventScroll: true }));
+  slider.addEventListener('pointermove', event => {
+    if (active && event.buttons) restartTimer();
+  });
+  slider.addEventListener('wheel', () => {
+    if (active) restartTimer();
+  });
+  slider.addEventListener('input', event => {
+    event.stopPropagation();
+    if (!active) return;
+    const { field } = active;
+    active.pendingChange = true;
+    field.value = slider.value;
+    field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+  });
+  slider.addEventListener('change', event => {
+    event.stopPropagation();
+    commit();
+  });
+  window.addEventListener('scroll', event => {
+    if (active && event.target.contains?.(active.field)) position();
+  }, { capture: true, passive: true });
+  window.addEventListener('resize', () => {
+    if (active) position();
+  });
+  window.addEventListener('blur', () => close());
 }
