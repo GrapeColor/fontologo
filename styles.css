@@ -602,13 +602,21 @@ textarea { min-height: 59px; resize: vertical; font-size: 14px; line-height: 1.3
   overflow-wrap: anywhere;
 }
 .font-picker [role="option"] { cursor: pointer; }
+.font-picker [role="group"] { --font-picker-heading-line-height: 1rem; }
+.font-picker [role="group"] [role="option"] {
+  scroll-margin-block-start: calc(var(--font-picker-heading-line-height) + 11px);
+}
 .font-picker-group-heading {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   padding: 5px 9px;
   border-bottom: 1px solid var(--line);
   background: var(--tint);
   color: var(--muted);
   font-size: 11px;
   font-weight: 650;
+  line-height: var(--font-picker-heading-line-height);
 }
 .font-picker [role="group"] + [role="group"] { border-top: 1px solid var(--line); }
 .font-picker [aria-selected="true"] { font-weight: 700; }
