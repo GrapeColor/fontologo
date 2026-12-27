@@ -96,21 +96,127 @@ async function makeFace(family, bytes, descriptors) {
   return { face, mime };
 }
 
-function fontData(bytes) {
+function sfntTables(view, directory = 0) {
+  const tables = new Map();
+  if (directory + 12 > view.byteLength) return tables;
+  const tableCount = view.getUint16(directory + 4);
+  for (let index = 0; index < tableCount; index += 1) {
+    const entry = directory + 12 + index * 16;
+    if (entry + 16 > view.byteLength) break;
+    const offset = view.getUint32(entry + 8);
+    const length = view.getUint32(entry + 12);
+    if (offset + length <= view.byteLength) tables.set(view.getUint32(entry), { entry, offset, length });
+  }
+  return tables;
+}
+
+function* fontNames(view, table, id) {
+  if (!table || table.length < 6) return;
+  const end = table.offset + table.length;
+  const count = view.getUint16(table.offset + 2);
+  const strings = table.offset + view.getUint16(table.offset + 4);
+  for (let index = 0; index < count; index += 1) {
+    const record = table.offset + 6 + index * 12;
+    if (record + 12 > end) break;
+    if (view.getUint16(record + 6) !== id) continue;
+    const platform = view.getUint16(record);
+    const length = view.getUint16(record + 8);
+    const start = strings + view.getUint16(record + 10);
+    if (start + length > end) continue;
+    const decoder = new TextDecoder(platform === 0 || platform === 3 ? 'utf-16be' : 'macintosh');
+    yield decoder.decode(new Uint8Array(view.buffer, start, length));
+  }
+}
+
+function localFontBytes(bytes, localFont) {
+  const view = new DataView(bytes);
+  if (view.byteLength < 12 || view.getUint32(0) !== 0x74746366) return bytes; // ttcf
+  const count = view.getUint32(8);
+  const raw = new Uint8Array(bytes);
+  for (let index = 0; index < count; index += 1) {
+    const pointer = 12 + index * 4;
+    if (pointer + 4 > view.byteLength) break;
+    const directory = view.getUint32(pointer);
+    const tables = sfntTables(view, directory);
+    const names = tables.get(0x6e616d65); // name
+    if (![...fontNames(view, names, 6)].includes(localFont.postscriptName) &&
+        namedVariation(view, names, tables.get(0x66766172), localFont, true) === undefined) continue;
+    const head = tables.get(0x68656164); // head
+    if (tables.size !== view.getUint16(directory + 4) || !head || head.length < 12) break;
+
+    // A collection's table offsets are relative to the collection, not the selected font.
+    const directorySize = 12 + tables.size * 16;
+    const alignedSize = length => Math.ceil(length / 4) * 4;
+    const size = [...tables.values()].reduce((total, { length }) => total + alignedSize(length), directorySize);
+    if (size > bytes.byteLength + tables.size * 3) break;
+    const extracted = new Uint8Array(size);
+    extracted.set(raw.subarray(directory, directory + directorySize));
+    const font = new DataView(extracted.buffer);
+    let position = directorySize;
+    let checksumOffset;
+    for (const table of tables.values()) {
+      const { entry, offset, length } = table;
+      extracted.set(raw.subarray(offset, offset + length), position);
+      font.setUint32(entry - directory + 8, position);
+      if (table === head) checksumOffset = position + 8;
+      position += alignedSize(length);
+    }
+    font.setUint32(checksumOffset, 0);
+    let checksum = 0;
+    for (let offset = 0; offset < size; offset += 4) checksum = (checksum + font.getUint32(offset)) >>> 0;
+    font.setUint32(checksumOffset, 0xb1b0afba - checksum);
+    return extracted.buffer;
+  }
+  throw new Error('フォントコレクションから選択した書体を読み込めませんでした。');
+}
+
+function namedVariation(view, names, axes, localFont, matchFamily = false) {
+  if (!axes || axes.length < 16) return;
+  const { offset, length } = axes;
+  const axisOffset = view.getUint16(offset + 4);
+  const axisCount = view.getUint16(offset + 8);
+  const axisSize = view.getUint16(offset + 10);
+  const instanceCount = view.getUint16(offset + 12);
+  const instanceSize = view.getUint16(offset + 14);
+  const coordinatesSize = 4 + axisCount * 4;
+  if (axisOffset < 16 || axisSize < 20 || instanceSize < coordinatesSize) return;
+
+  const normalizeStyle = style => style.normalize('NFKC').toLowerCase().replace(/[\s-]+/g, '');
+  const style = normalizeStyle(localFont.style);
+  const familyMatches = !matchFamily || [
+    ...fontNames(view, names, 1),
+    ...fontNames(view, names, 16),
+  ].includes(localFont.family) || [...fontNames(view, names, 25)]
+    .some(prefix => localFont.postscriptName.startsWith(prefix + '-'));
+  const instances = offset + axisOffset + axisCount * axisSize;
+  for (let index = 0; index < instanceCount; index += 1) {
+    const instance = instances + index * instanceSize;
+    if (instance + instanceSize > offset + length) break;
+    const nameId = instanceSize >= coordinatesSize + 2 ? view.getUint16(instance + coordinatesSize) : 0xffff;
+    const matches = nameId === 0xffff
+      ? familyMatches && [...fontNames(view, names, view.getUint16(instance))].some(name => normalizeStyle(name) === style)
+      : [...fontNames(view, names, nameId)].includes(localFont.postscriptName);
+    if (!matches) continue;
+
+    const settings = [];
+    for (let axis = 0; axis < axisCount; axis += 1) {
+      const entry = offset + axisOffset + axis * axisSize;
+      const tag = String.fromCharCode(...new Uint8Array(view.buffer, entry, 4));
+      if (tag === 'wght' || !/^[\x20-\x7e]{4}$/.test(tag)) continue;
+      const value = view.getInt32(instance + 4 + axis * 4);
+      if (value !== view.getInt32(entry + 12)) settings.push(`${JSON.stringify(tag)} ${value / 65536}`);
+    }
+    return settings.join(',');
+  }
+}
+
+function fontData(bytes, localFont) {
   const view = new DataView(bytes);
   const descriptors = {};
   if (bytes.byteLength < 12 || !['font/ttf', 'font/otf'].includes(fontMime(bytes))) {
     return descriptors;
   }
-  const tables = new Map();
-  const tableCount = view.getUint16(4);
-  for (let index = 0; index < tableCount; index += 1) {
-    const entry = 12 + index * 16;
-    if (entry + 16 > bytes.byteLength) break;
-    const offset = view.getUint32(entry + 8);
-    const length = view.getUint32(entry + 12);
-    if (offset + length <= bytes.byteLength) tables.set(view.getUint32(entry), { offset, length });
-  }
+  const tables = sfntTables(view);
 
   const os2 = tables.get(0x4f532f32); // OS/2
   if (os2?.length >= 64) {
@@ -123,6 +229,10 @@ function fontData(bytes) {
 
   const axes = tables.get(0x66766172); // fvar
   if (axes?.length >= 16) {
+    if (localFont) {
+      const settings = namedVariation(view, tables.get(0x6e616d65), axes, localFont);
+      if (settings) descriptors.variationSettings = settings;
+    }
     const axisOffset = view.getUint16(axes.offset + 4);
     const axisCount = view.getUint16(axes.offset + 8);
     const axisSize = view.getUint16(axes.offset + 10);
@@ -143,9 +253,10 @@ function fontData(bytes) {
 }
 
 function fontCss(family, data, descriptors) {
-  const { weight = 'normal', style = 'normal', unicodeRange } = descriptors;
+  const { weight = 'normal', style = 'normal', unicodeRange, variationSettings } = descriptors;
   const range = unicodeRange ? `unicode-range:${unicodeRange};` : '';
-  return `@font-face{font-family:${family};src:url(${data});font-weight:${weight};font-style:${style};${range}}`;
+  const variations = variationSettings ? `font-variation-settings:${variationSettings};` : '';
+  return `@font-face{font-family:${family};src:url(${data});font-weight:${weight};font-style:${style};${range}${variations}}`;
 }
 
 export async function loadLogoFont(source) {
@@ -161,6 +272,16 @@ export async function loadLogoFont(source) {
   if (source.type === 'file') {
     const bytes = await source.file.arrayBuffer();
     return restoreLogoFont({ label: source.file.name, faces: [{ bytes, descriptors: fontData(bytes) }] });
+  }
+
+  if (source.type === 'system') {
+    const blob = await source.font.blob();
+    const bytes = localFontBytes(await blob.arrayBuffer(), source.font);
+    return restoreLogoFont({
+      label: source.label,
+      selection: source.value,
+      faces: [{ bytes, descriptors: fontData(bytes, source.font) }],
+    });
   }
 
   const url = webUrl(source.url);
@@ -198,17 +319,17 @@ async function buildFace(family, source) {
   return { face, css: fontCss(family, data, descriptors), source };
 }
 
-export async function restoreLogoFont({ label, faces }) {
+export async function restoreLogoFont({ label, faces, selection }) {
   const family = `LogoFont${++nextFontId}`;
-  return registerFont(label, family, await Promise.all(faces.map(face => buildFace(family, face))));
+  return registerFont(label, family, await Promise.all(faces.map(face => buildFace(family, face))), selection);
 }
 
-function registerFont(label, family, loaded) {
+function registerFont(label, family, loaded, selection) {
   const font = {
     label,
     family,
     css: loaded.map(item => item.css).join('\n'),
-    source: { label, faces: loaded.map(item => item.source) },
+    source: { label, faces: loaded.map(item => item.source), ...(selection && { selection }) },
   };
   const faces = loaded.map(item => item.face);
   faces.forEach(face => document.fonts.add(face));

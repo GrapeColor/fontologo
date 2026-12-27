@@ -571,6 +571,65 @@ textarea, select, input[type="text"], input[type="file"], .unit, .color-control 
 }
 textarea, select, .url-panel input, input[type="file"] { padding: 6px 9px; min-height: 32px; }
 textarea { min-height: 59px; resize: vertical; font-size: 14px; line-height: 1.35; }
+.font-picker { position: relative; }
+.font-picker input { min-height: 32px; padding: 6px 28px 6px 9px; }
+.font-picker::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--muted);
+  border-width: 0 1px 1px 0;
+  rotate: 45deg;
+  pointer-events: none;
+}
+.font-picker-popup {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 3px);
+  width: 100%;
+  max-height: min(15rem, 35vh);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  overscroll-behavior: contain;
+}
+.font-picker [role="option"], .font-picker .field-status {
+  padding: 6px 9px;
+  overflow-wrap: anywhere;
+}
+.font-picker [role="option"] { cursor: pointer; }
+.font-picker-group-heading {
+  padding: 5px 9px;
+  border-bottom: 1px solid var(--line);
+  background: var(--tint);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.font-picker [role="group"] + [role="group"] { border-top: 1px solid var(--line); }
+.font-picker [aria-selected="true"] { font-weight: 700; }
+.font-picker-load {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-bottom: 1px solid var(--line);
+  background: var(--tint);
+  font-weight: 650;
+}
+.font-picker-load::before {
+  content: "";
+  flex: 0 0 11px;
+  height: 11px;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat;
+}
+.font-picker [role="option"]:is([data-active], :hover) { background: var(--canvas-dot); }
+.font-picker [aria-disabled="true"] { cursor: wait; opacity: .65; }
 .url-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; }
 .url-panel .ghost { min-height: 32px; padding: 0 8px; }
 .metrics { display: grid; gap: 5px; }

@@ -1,4 +1,5 @@
-import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=2';
+import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=3';
+import { createFontPicker } from './font-picker.js?v=9';
 import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=26';
 import { createPaintEditor } from './paint-editor.js?v=34';
 import { openAssets, readPreference, writePreference } from './settings.js';
@@ -50,6 +51,8 @@ const layoutHeight = find('layout-height');
 const layoutFontSize = find('layout-font-size');
 const layoutStretch = find('layout-stretch');
 const fontStatus = find('font-status');
+const fontSearch = find('local-font-search');
+const fontPicker = createFontPicker(find('system-panel'), selectSystemFont);
 const status = find('status');
 const exportStatus = find('export-status');
 const noCustomFonts = new Map();
@@ -240,7 +243,7 @@ function saveSettings(snapshot) {
 async function restoreAssets(saved) {
   if (saved.paints instanceof Map) paints.restore(await paints.fromStorage(saved.paints));
   if (saved.fonts instanceof Map) {
-    await Promise.all(['file', 'url'].map(async (type) => {
+    await Promise.all(['system', 'file', 'url'].map(async (type) => {
       if (!saved.fonts.has(type)) return;
       try {
         const font = await restoreLogoFont(saved.fonts.get(type));
@@ -261,10 +264,20 @@ function restorePreferences() {
     'color-mode': 'decoration-color-mode',
     color: 'decoration-color',
   };
+  const previousSystemFonts = new Map([
+    ['Georgia, serif', 'serif'],
+    ['Arial, sans-serif', 'sans-serif'],
+    ['ui-monospace, monospace', 'monospace'],
+  ]);
   for (const field of editableFields) {
     const property = fieldProperty(field);
     const value = values?.[fieldKey(field)] ?? values?.[previousDecorationKeys[field.dataset.setting]];
-    if (typeof value === typeof field[property]) field[property] = value;
+    if (field === fields.system) {
+      const family = previousSystemFonts.get(value) ?? value;
+      if ([...field.options].some(option => option.value === family)) field.value = family;
+    } else if (typeof value === typeof field[property]) {
+      field[property] = value;
+    }
   }
   if (['image', 'font', 'both'].includes(layout)) manualLayoutMode = layout;
   const zoom = readPreference('zoom');
@@ -506,6 +519,9 @@ function refreshSource() {
     find(type + '-panel').hidden = source !== type;
   }
   const font = fonts.get(source);
+  const localFont = fonts.get('system');
+  fontPicker.setSelection(localFont?.source.selection ?? fields.system.value,
+    localFont?.label ?? fields.system.selectedOptions[0].textContent);
   const label = font?.label ?? fields.system.selectedOptions[0].textContent;
   report(fontStatus, source === 'system' ? '' : '使用中  ' + label);
 }
@@ -514,6 +530,25 @@ function cancelFontLoad() {
   pendingFont?.abort();
   pendingFont = undefined;
   updateExportButtons();
+}
+
+function selectSystemFont(option) {
+  if (option.font) {
+    if (fonts.get('system')?.source.selection !== option.value || pendingFont) {
+      selectFont({ type: 'system', font: option.font, label: option.label, value: option.value });
+    }
+    return;
+  }
+
+  cancelFontLoad();
+  fields.system.value = option.value;
+  if (fonts.has('system')) {
+    fonts = new Map(fonts);
+    fonts.delete('system');
+  }
+  refreshSource();
+  recordEdit();
+  refreshPreview();
 }
 
 async function selectFont(source) {
@@ -689,6 +724,7 @@ for (const controls of decorationControls) {
 
 form.addEventListener('input', (event) => {
   const field = event.target;
+  if (field === fontSearch) return;
   if (field.name === 'layoutMode' || field.name === 'format') refreshLayoutControls();
   if (field.name === 'paddingMode') changePaddingMode();
   if (field.name === 'source') {
@@ -704,8 +740,12 @@ form.addEventListener('input', (event) => {
 
 form.addEventListener('change', finishEdit);
 form.addEventListener('focusout', finishEdit);
+function editingFontSearch(event) {
+  return event.target === fontSearch && fontSearch.getAttribute('aria-expanded') === 'true';
+}
+
 form.addEventListener('beforeinput', (event) => {
-  if (!event.cancelable || event.isComposing) return;
+  if (!event.cancelable || event.isComposing || editingFontSearch(event)) return;
   if (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') return;
   event.preventDefault();
   if (!paintDialog.open && form.contains(document.activeElement)) {
@@ -716,7 +756,7 @@ form.addEventListener('beforeinput', (event) => {
 undoButton.addEventListener('click', () => moveHistory(-1));
 redoButton.addEventListener('click', () => moveHistory(1));
 document.addEventListener('keydown', (event) => {
-  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return;
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || editingFontSearch(event)) return;
   if ((!event.ctrlKey && !event.metaKey) || paintDialog.open) return;
   if (!form.contains(event.target) && event.target.matches?.('input, textarea, [contenteditable]')) return;
   const key = event.key.toLowerCase();

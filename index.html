@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=62">
-  <script type="module" src="./app.js?v=64"></script>
+  <link rel="stylesheet" href="./styles.css?v=68">
+  <script type="module" src="./app.js?v=74"></script>
 </head>
 <body>
   <header class="topbar">
@@ -89,18 +89,28 @@
           <summary><h3 id="type-title">書体</h3></summary>
           <div class="panel-content">
             <div class="segments source" role="group" aria-label="フォントの読み込み元">
-              <label><input type="radio" name="source" value="system" checked><span>標準</span></label>
+              <label><input type="radio" name="source" value="system" checked><span>ローカル</span></label>
               <label><input type="radio" name="source" value="file"><span>ファイル</span></label>
               <label><input type="radio" name="source" value="url"><span>URL</span></label>
             </div>
             <div id="system-panel">
-              <select id="system" name="system" aria-label="標準フォント">
-                <option value="Georgia, serif">Georgia / Serif</option>
-                <option value="Arial, sans-serif">Arial / Sans Serif</option>
-                <option value="ui-monospace, monospace">Monospace</option>
-                <option value="serif">Serif</option>
-                <option value="sans-serif" selected>Sans Serif</option>
+              <select id="system" name="system" hidden>
+                <option value="serif">serif</option>
+                <option value="sans-serif" selected>sans-serif</option>
+                <option value="monospace">monospace</option>
+                <option value="cursive">cursive</option>
+                <option value="fantasy">fantasy</option>
+                <option value="system-ui">system-ui</option>
+                <option value="math">math</option>
               </select>
+              <div class="font-picker">
+                <input type="text" id="local-font-search" role="combobox" aria-label="ローカルフォント" aria-autocomplete="list" aria-expanded="false" aria-controls="local-font-options" autocomplete="off" spellcheck="false">
+                <div class="font-picker-popup" hidden>
+                  <p id="local-font-status" class="field-status" role="status"></p>
+                  <div id="local-font-options" role="listbox" aria-label="ローカルフォントの候補"></div>
+                  <p class="field-status font-picker-empty" role="status" hidden>一致するフォントがありません。</p>
+                </div>
+              </div>
             </div>
             <div id="file-panel" hidden>
               <input type="file" id="font-file" accept=".woff,.woff2,.ttf,.otf" aria-label="フォントファイル">
