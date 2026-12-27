@@ -162,7 +162,7 @@ function layout(design) {
   const alignment = align === 'left' ? 0 : align === 'right' ? 1 : 0.5;
   const inset = fitted ? fitPadding : width * 0.1;
   const offsetX = inset + margins.left
-    + alignment * (width - 2 * inset - extraWidth - blockWidth * scaleX);
+    + alignment * (width - 2 * inset - extraWidth - blockWidth * scaleX) + (design.textOffsetX ?? 0);
   const blockHeight = (fitted ? ink.height : bottom - top) * scale;
   const offsetY = (height - blockHeight - extraHeight) / 2
     + margins.top - (fitted ? inkTop : top) * scale + (design.textOffsetY ?? 0);

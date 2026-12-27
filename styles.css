@@ -326,7 +326,7 @@ button:disabled { cursor: wait; opacity: .65; }
 .panel:last-child { border-bottom: 0; padding-bottom: 0; }
 .panel h3, .strong { font-size: 13px; font-weight: 700; }
 .split { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.unit.font-size, .unit.text-offset { width: 105px; }
+.unit.font-size { width: 105px; }
 .paint-row > span { flex: none; }
 .paint-button {
   display: flex;

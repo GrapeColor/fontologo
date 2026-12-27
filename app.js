@@ -1,5 +1,5 @@
 import { loadLogoFont, releaseLogoFont } from './fonts.js';
-import { drawLogo, createLogoSvg, fitLogoToText } from './render.js';
+import { drawLogo, createLogoSvg, fitLogoToText } from './render.js?v=4';
 import { createPaintEditor } from './paint-editor.js';
 
 const find = (id) => document.getElementById(id);
@@ -103,6 +103,7 @@ function readDesign() {
   return {
     text: fields.text.value,
     align: fields.align.value,
+    textOffsetX: readNumber('textOffsetX'),
     textOffsetY: readNumber('textOffsetY'),
     weight: Number(fields.weight.value),
     style: fields.style.value,
@@ -368,11 +369,12 @@ fitTextButton.addEventListener('click', () => {
   }
   fields.width.value = fitted.width;
   fields.height.value = fitted.height;
+  fields.textOffsetX.value = 0;
   fields.textOffsetY.value = 0;
   fittedScale = fitted.scale;
-  report(exportStatus, design.textOffsetY === 0
+  report(exportStatus, design.textOffsetX === 0 && design.textOffsetY === 0
     ? '幅と高さを文字に合わせました。'
-    : '幅と高さを文字に合わせ、縦方向のオフセットを 0 px に戻しました。');
+    : '幅と高さを文字に合わせ、オフセットを 0 px に戻しました。');
   report(status, '');
   setZoom(null);
 });

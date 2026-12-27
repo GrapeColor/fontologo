@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=4"></script>
 </head>
 <body>
   <header class="topbar">
@@ -68,8 +68,8 @@
             <h3 id="export-title">出力設定</h3>
             <div class="segments" role="group" aria-label="画像形式">
               <label><input type="radio" name="format" value="png" checked><span>PNG</span></label>
-              <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
               <label><input type="radio" name="format" value="webp"><span>WebP</span></label>
+              <label><input type="radio" name="format" value="svg"><span>SVG</span></label>
             </div>
           </div>
           <div class="pair">
@@ -87,9 +87,9 @@
           <label class="strong" for="text">テキスト</label>
           <textarea id="text" name="text" rows="2" spellcheck="false">fontologo</textarea>
           <div class="segments align" role="radiogroup" aria-label="配置">
-            <label><input type="radio" name="align" value="left"><span class="align-icon left" aria-hidden="true"></span><span class="sr-only">左揃え</span></label>
-            <label><input type="radio" name="align" value="center" checked><span class="align-icon" aria-hidden="true"></span><span class="sr-only">中央揃え</span></label>
-            <label><input type="radio" name="align" value="right"><span class="align-icon right" aria-hidden="true"></span><span class="sr-only">右揃え</span></label>
+            <label title="左揃え"><input type="radio" name="align" value="left"><span class="align-icon left" aria-hidden="true"></span><span class="sr-only">左揃え</span></label>
+            <label title="中央揃え"><input type="radio" name="align" value="center" checked><span class="align-icon" aria-hidden="true"></span><span class="sr-only">中央揃え</span></label>
+            <label title="右揃え"><input type="radio" name="align" value="right"><span class="align-icon right" aria-hidden="true"></span><span class="sr-only">右揃え</span></label>
             <label title="両端揃え（均等）">
               <input type="radio" name="align" value="justify-spacing">
               <span class="align-icon" aria-hidden="true">
@@ -118,9 +118,13 @@
               <span class="sr-only">両端揃え（伸長）</span>
             </label>
           </div>
-          <div class="split">
-            <label for="text-offset-y">縦方向のオフセット</label>
-            <span class="unit text-offset"><input id="text-offset-y" name="textOffsetY" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
+          <div class="pair">
+            <label for="text-offset-x">横方向のオフセット
+              <span class="unit"><input id="text-offset-x" name="textOffsetX" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
+            </label>
+            <label for="text-offset-y">縦方向のオフセット
+              <span class="unit"><input id="text-offset-y" name="textOffsetY" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
+            </label>
           </div>
         </section>
         <section class="panel" aria-labelledby="colors-title">

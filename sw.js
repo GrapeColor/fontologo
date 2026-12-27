@@ -1,11 +1,11 @@
 const scope = self.registration.scope;
 const cachePrefix = 'fontologo:' + scope + ':';
-const cacheName = cachePrefix + 'v3';
+const cacheName = cachePrefix + 'v4';
 const indexUrl = new URL('index.html', scope).href;
 const appFiles = new Set([
-  'app.js',
+  'app.js?v=4',
   'fonts.js',
-  'render.js',
+  'render.js?v=4',
   'paint-editor.js',
   'styles.css',
   'manifest.webmanifest',
@@ -18,7 +18,11 @@ const appFiles = new Set([
 
 self.addEventListener('install', (event) => {
   const requests = [indexUrl, ...appFiles].map((url) => new Request(url, { cache: 'reload' }));
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)));
+  event.waitUntil((async () => {
+    const cache = await caches.open(cacheName);
+    await cache.addAll(requests);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
