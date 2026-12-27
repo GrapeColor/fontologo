@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css">
-  <script type="module" src="./app.js?v=4"></script>
+  <link rel="stylesheet" href="./styles.css?v=5">
+  <script type="module" src="./app.js?v=5"></script>
 </head>
 <body>
   <header class="topbar">
@@ -268,9 +268,9 @@
     <form id="paint-form">
       <header class="paint-header">
         <h2 id="paint-title" tabindex="-1" autofocus>カラー</h2>
+        <div class="paint-preview" aria-hidden="true"><span></span></div>
       </header>
       <div class="paint-body">
-        <div class="paint-preview" aria-hidden="true"><span></span></div>
         <div class="paint-presets" role="group" aria-label="プリセット">
           <button type="button" class="ghost" data-preset="solid">単色</button>
           <button type="button" class="ghost" data-preset="transparent">

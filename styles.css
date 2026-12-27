@@ -496,7 +496,11 @@ input[type="range"] { width: 100%; margin: 0; accent-color: var(--slider); }
   max-height: min(760px, calc(100dvh - 26px));
 }
 .paint-header, .paint-actions { padding: 12px 18px; }
-.paint-header { border-bottom: 1px solid var(--line); }
+.paint-header {
+  display: grid;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+}
 .paint-header h2 { font-size: 17px; }
 .paint-header h2:focus { outline: none; }
 .paint-body {

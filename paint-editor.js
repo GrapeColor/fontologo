@@ -153,19 +153,12 @@ export function createPaintEditor(onApply) {
 
   add.addEventListener('click', () => {
     const { stops } = readDraft();
-    const positions = [0, ...stops.map(stop => stop.position).sort((a, b) => a - b), 1];
-    let start = 0;
-    let size = 0;
-    for (let index = 1; index < positions.length; index++) {
-      const gap = positions[index] - positions[index - 1];
-      if (gap > size) {
-        start = positions[index - 1];
-        size = gap;
-      }
-    }
-    const position = stops.length === 1 ? (stops[0].position < .5 ? 1 : 0) : start + size / 2;
     const hex = stops[stops.length - 1].hex === '#D8ED89' ? '#3158D4' : '#D8ED89';
-    const field = addStop({ hex, alpha: 1, position });
+    const field = addStop({ hex, alpha: 1, position: 1 });
+    [...list.children].forEach((row, index) => {
+      const position = row.querySelector('.stop-position');
+      position.value = position.defaultValue = Number((index * 100 / stops.length).toFixed(8));
+    });
     refreshStops();
     field.focus();
   });
