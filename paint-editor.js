@@ -1,9 +1,19 @@
 import { patternTile } from './paint.js?v=2';
 import { updateSliderProgress } from './slider.js';
 
-const presets = {
+const rainbowColors = {
+  '赤': '#E73946',
+  'オレンジ': '#FF852C',
+  '黄': '#FFE05A',
+  '緑': '#35AD64',
+  '水色': '#28B7E4',
+  '青': '#4C54D6',
+  '紫': '#A347C5',
+};
+const solidPresets = [['白', '#FFFFFF'], ['黒', '#000000'], ...Object.entries(rainbowColors)];
+const gradientPresets = {
   pair: ['#3158D4', '#E44B87'],
-  rainbow: ['#E73946', '#FF852C', '#FFE05A', '#35AD64', '#28B7E4', '#4C54D6', '#A347C5'],
+  rainbow: Object.values(rainbowColors),
 };
 
 function gradientPaint(colors) {
@@ -33,7 +43,7 @@ function swatchBackground(paint) {
       return `url("data:image/svg+xml,${encodeURIComponent(tile)}") 0 0 / ${size}px ${size}px`;
     }
     case 'image':
-      return color(paint.underlay);
+      return paint.underlay.enabled ? color({ hex: paint.underlay.hex, alpha: paint.alpha }) : 'transparent';
   }
 }
 
@@ -159,7 +169,9 @@ export function createPaintEditor(onApply) {
   const patternType = find('pattern-type');
   const patternSize = find('pattern-size');
   const patternBase = find('pattern-base');
+  const patternBaseHex = find('pattern-base-hex');
   const patternInk = find('pattern-ink');
+  const patternInkHex = find('pattern-ink-hex');
   const patternAlpha = find('pattern-alpha');
   const fileInput = find('paint-file');
   const urlInput = find('paint-url');
@@ -169,7 +181,9 @@ export function createPaintEditor(onApply) {
   const imageY = find('image-y');
   const imageZoom = find('image-zoom');
   const imageBase = find('image-base');
-  const imageBaseAlpha = find('image-base-alpha');
+  const imageBaseHex = find('image-base-hex');
+  const imageBackgroundEnabled = find('image-background-enabled');
+  const imageBaseControls = find('image-base-controls');
   const buttons = [...document.querySelectorAll('[data-paint]')];
   const defaults = new Map(buttons.map(button => [button.dataset.paint, {
     kind: 'solid', hex: button.dataset.hex, alpha: Number(button.dataset.alpha) / 100,
@@ -206,7 +220,14 @@ export function createPaintEditor(onApply) {
       const paint = saved.get(name);
       try {
         if (paint?.kind === 'image' && paint.src?.startsWith('data:image/png;base64,')) {
-          return [name, { ...paint, image: await decodeImage(paint.src) }];
+          return [name, {
+            ...paint,
+            image: await decodeImage(paint.src),
+            underlay: {
+              hex: paint.underlay?.hex ?? imageBase.defaultValue,
+              enabled: paint.underlay?.enabled ?? true,
+            },
+          }];
         }
         if (['solid', 'gradient', 'pattern'].includes(paint?.kind)) return [name, paint];
       } catch (error) {
@@ -248,7 +269,7 @@ export function createPaintEditor(onApply) {
           x: readNumber(imageX) / 100,
           y: readNumber(imageY) / 100,
           zoom: readNumber(imageZoom) / 100,
-          underlay: { hex: imageBase.value, alpha: readNumber(imageBaseAlpha) / 100 },
+          underlay: { hex: imageBase.value, enabled: imageBackgroundEnabled.checked },
         };
     }
   }
@@ -440,6 +461,11 @@ export function createPaintEditor(onApply) {
     }
   }
 
+  function updateImageBaseInputs() {
+    const disabled = !imageBackgroundEnabled.checked;
+    imageBaseControls.hidden = imageBase.disabled = imageBaseHex.disabled = disabled;
+  }
+
   for (const button of buttons) {
     button.addEventListener('click', () => {
       target = button;
@@ -452,12 +478,12 @@ export function createPaintEditor(onApply) {
       };
       solidPicker.value = solidHex.value = solid.hex;
       solidAlpha.value = solid.alpha * 100;
-      const second = solid.hex === presets.pair[1] ? presets.pair[0] : presets.pair[1];
+      const second = solid.hex === gradientPresets.pair[1] ? gradientPresets.pair[0] : gradientPresets.pair[1];
       loadGradient(paint.kind === 'gradient' ? paint : gradientPaint([solid.hex, second]));
       patternType.value = pattern.pattern;
       patternSize.value = pattern.size;
-      patternBase.value = pattern.colors[0];
-      patternInk.value = pattern.colors[1];
+      patternBase.value = patternBaseHex.value = pattern.colors[0].toUpperCase();
+      patternInk.value = patternInkHex.value = pattern.colors[1].toUpperCase();
       patternAlpha.value = pattern.alpha * 100;
       imageDraft = paint.kind === 'image' ? paint : undefined;
       pendingImage = undefined;
@@ -467,8 +493,9 @@ export function createPaintEditor(onApply) {
       imageX.value = (imageDraft?.x ?? 0) * 100;
       imageY.value = (imageDraft?.y ?? 0) * 100;
       imageZoom.value = (imageDraft?.zoom ?? 1) * 100;
-      imageBase.value = imageDraft?.underlay.hex ?? imageBase.defaultValue;
-      imageBaseAlpha.value = (imageDraft?.underlay.alpha ?? 0) * 100;
+      imageBase.value = imageBaseHex.value = (imageDraft?.underlay.hex ?? imageBase.defaultValue).toUpperCase();
+      imageBackgroundEnabled.checked = imageDraft?.underlay.enabled ?? false;
+      updateImageBaseInputs();
       showImageStatus(imageDraft?.name ?? '');
       form.elements.kind.value = paint.kind;
       refreshKind();
@@ -478,12 +505,30 @@ export function createPaintEditor(onApply) {
   }
 
   linkColor(solidPicker, solidHex);
+  linkColor(patternBase, patternBaseHex);
+  linkColor(patternInk, patternInkHex);
+  linkColor(imageBase, imageBaseHex);
+  imageBackgroundEnabled.addEventListener('input', updateImageBaseInputs);
   find('paint-transparent').addEventListener('click', () => {
     solidAlpha.value = 0;
     refreshPreview();
   });
 
-  for (const [name, colors] of Object.entries(presets)) {
+  const solidPresetGroup = find('solid-presets');
+  const solidPresetTemplate = find('solid-preset-template');
+  for (const [label, hex] of solidPresets) {
+    const button = solidPresetTemplate.content.firstElementChild.cloneNode(true);
+    button.setAttribute('aria-label', label);
+    updateSwatch(button.querySelector('.paint-swatch span'), { kind: 'solid', hex, alpha: 1 });
+    button.addEventListener('click', () => {
+      solidPicker.value = solidHex.value = hex;
+      solidAlpha.value = 100;
+      refreshPreview();
+    });
+    solidPresetGroup.append(button);
+  }
+
+  for (const [name, colors] of Object.entries(gradientPresets)) {
     const preset = gradientPaint(colors);
     const button = dialog.querySelector('[data-preset="' + name + '"]');
     updateSwatch(button.querySelector('.paint-swatch span'), preset);
@@ -558,9 +603,6 @@ export function createPaintEditor(onApply) {
   angle.addEventListener('input', () => {
     angleSlider.value = readNumber(angle);
     updateSliderProgress(angleSlider);
-  });
-  imageBase.addEventListener('input', () => {
-    if (imageBaseAlpha.valueAsNumber === 0) imageBaseAlpha.value = 100;
   });
   fileInput.addEventListener('change', () => {
     const file = fileInput.files[0];

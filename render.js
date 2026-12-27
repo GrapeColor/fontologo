@@ -30,7 +30,7 @@ function textEffects({ outline, shadow, flipHorizontal, flipVertical }) {
 
 function visiblePaint(paint) {
   if (paint.kind === 'gradient') return paint.stops.some(stop => stop.alpha > 0);
-  return paint.alpha > 0 || (paint.kind === 'image' && paint.underlay?.alpha > 0);
+  return paint.alpha > 0;
 }
 
 function textTransform({ rotation: angle = 0, flipHorizontal, flipVertical }) {
@@ -416,6 +416,7 @@ function canvasGradient(ctx, paint, line) {
 }
 
 function drawImagePaint(ctx, paint, { left, top, right, bottom }) {
+  if (paint.alpha === 0) return;
   const width = right - left;
   const height = bottom - top;
   const placement = imagePlacement(paint, width, height);
@@ -423,12 +424,11 @@ function drawImagePaint(ctx, paint, { left, top, right, bottom }) {
   ctx.beginPath();
   ctx.rect(left, top, width, height);
   ctx.clip();
-  if (paint.underlay?.alpha > 0) {
-    ctx.globalAlpha = paint.underlay.alpha;
+  ctx.globalAlpha = paint.alpha;
+  if (paint.underlay && paint.underlay.enabled !== false) {
     ctx.fillStyle = paint.underlay.hex;
     ctx.fillRect(left, top, width, height);
   }
-  ctx.globalAlpha = paint.alpha;
   ctx.drawImage(paint.image, left + placement.left, top + placement.top, placement.width, placement.height);
   ctx.restore();
 }
@@ -741,8 +741,8 @@ export function createLogoSvg(design, geometry) {
   function svgSurface(paint, id, bounds, region = bounds, mask = '') {
     if (paint.kind === 'image') {
       const placement = imagePlacement(paint, bounds.right - bounds.left, bounds.bottom - bounds.top);
-      const base = paint.underlay?.alpha > 0
-        ? `<rect width="100%" height="100%" fill="${paint.underlay.hex}" fill-opacity="${paint.underlay.alpha}"/>`
+      const base = paint.underlay && paint.underlay.enabled !== false && paint.alpha > 0
+        ? `<rect width="100%" height="100%" fill="${paint.underlay.hex}" fill-opacity="${paint.alpha}"/>`
         : '';
       return `<g${mask}><svg ${svgRegion(bounds)} overflow="hidden">${base}<image x="${coordinate(placement.left)}" y="${coordinate(placement.top)}" width="${coordinate(placement.width)}" height="${coordinate(placement.height)}" href="${paint.src}" preserveAspectRatio="none" opacity="${paint.alpha}"/></svg></g>`;
     }

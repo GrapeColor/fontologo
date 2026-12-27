@@ -774,6 +774,7 @@ input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
 }
 .paint-stop.is-dragging .paint-reorder { cursor: grabbing; }
 .paint-actions { display: flex; justify-content: end; gap: 8px; border-top: 1px solid var(--line); }
+.paint-actions button[type="submit"]:disabled { cursor: default; }
 
 @media (max-width: 420px) {
   .paint-header, .paint-body, .paint-actions { padding-inline: 12px; }

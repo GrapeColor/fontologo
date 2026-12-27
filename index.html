@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=54">
-  <script type="module" src="./app.js?v=43"></script>
+  <link rel="stylesheet" href="./styles.css?v=55">
+  <script type="module" src="./app.js?v=50"></script>
 </head>
 <body>
   <header class="topbar">
@@ -437,6 +437,11 @@
           <label><input type="radio" name="kind" value="image"><span>画像</span></label>
         </div>
         <fieldset class="paint-options" data-kind="solid">
+          <div class="paint-presets" id="solid-presets" role="group" aria-label="プリセット">
+            <button type="button" class="ghost" id="paint-transparent" aria-label="透明">
+              <span class="paint-swatch" aria-hidden="true"></span>
+            </button>
+          </div>
           <div class="pair">
             <div class="paint-field">
               <span>色</span>
@@ -448,11 +453,6 @@
             <label>不透明度
               <span class="unit"><input type="number" id="solid-alpha" min="0" max="100" step="any" value="100" required><span>%</span></span>
             </label>
-          </div>
-          <div class="paint-presets">
-            <button type="button" class="ghost" id="paint-transparent">
-              <span class="paint-swatch" aria-hidden="true"></span>透明
-            </button>
           </div>
         </fieldset>
         <fieldset class="paint-options" data-kind="gradient" hidden disabled>
@@ -490,8 +490,20 @@
             </label>
           </div>
           <div class="pair">
-            <label>地の色<input type="color" id="pattern-base"></label>
-            <label>模様の色<input type="color" id="pattern-ink"></label>
+            <div class="paint-field">
+              <span>地の色</span>
+              <div class="color-control">
+                <input type="color" id="pattern-base" aria-label="地の色を選択">
+                <input type="text" id="pattern-base-hex" aria-label="地の色の16進数" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required>
+              </div>
+            </div>
+            <div class="paint-field">
+              <span>模様の色</span>
+              <div class="color-control">
+                <input type="color" id="pattern-ink" aria-label="模様の色を選択">
+                <input type="text" id="pattern-ink-hex" aria-label="模様の色の16進数" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required>
+              </div>
+            </div>
           </div>
           <label class="paint-field">不透明度
             <span class="unit"><input type="number" id="pattern-alpha" min="0" max="100" step="any" value="100" required><span>%</span></span>
@@ -522,15 +534,16 @@
             <label>拡大率
               <span class="unit"><input type="number" id="image-zoom" min="10" max="400" step="any" value="100" required><span>%</span></span>
             </label>
-            <label>画像の不透明度
+            <label>不透明度
               <span class="unit"><input type="number" id="image-alpha" min="0" max="100" step="any" value="100" required><span>%</span></span>
             </label>
           </div>
-          <div class="pair">
-            <label>背景色<input type="color" id="image-base" value="#ffffff"></label>
-            <label>背景色の不透明度
-              <span class="unit"><input type="number" id="image-base-alpha" min="0" max="100" step="any" value="0" required><span>%</span></span>
-            </label>
+          <div class="paint-field">
+            <label class="checkbox-label"><input type="checkbox" id="image-background-enabled" aria-controls="image-base-controls">背景色あり</label>
+            <div class="color-control" id="image-base-controls" hidden>
+              <input type="color" id="image-base" aria-label="背景色を選択" value="#ffffff">
+              <input type="text" id="image-base-hex" aria-label="背景色の16進数" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required>
+            </div>
           </div>
         </fieldset>
       </div>
@@ -540,6 +553,11 @@
       </footer>
     </form>
   </dialog>
+  <template id="solid-preset-template">
+    <button type="button" class="ghost">
+      <span class="paint-swatch" aria-hidden="true"><span></span></span>
+    </button>
+  </template>
   <template id="paint-stop-template">
     <fieldset class="paint-stop">
       <legend></legend>
