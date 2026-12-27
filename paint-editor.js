@@ -1,4 +1,4 @@
-import { patternTile } from './paint.js?v=2';
+import { defaultPatternCoverage, patternTile } from './paint.js?v=4';
 import { updateSliderProgress } from './slider.js';
 
 const rainbowColors = {
@@ -49,7 +49,6 @@ function swatchBackground(paint) {
 
 function updateSwatch(swatch, paint) {
   swatch.style.background = swatchBackground(paint);
-  swatch.style.opacity = paint.kind === 'pattern' ? paint.alpha : 1;
   const hasImage = paint.kind === 'image' && Boolean(paint.image);
   swatch.classList.toggle('paint-image-swatch', hasImage);
   if (!hasImage) {
@@ -168,11 +167,13 @@ export function createPaintEditor(onApply) {
   const template = find('paint-stop-template');
   const patternType = find('pattern-type');
   const patternSize = find('pattern-size');
+  const patternCoverage = find('pattern-coverage');
   const patternBase = find('pattern-base');
   const patternBaseHex = find('pattern-base-hex');
+  const patternBaseAlpha = find('pattern-base-alpha');
   const patternInk = find('pattern-ink');
   const patternInkHex = find('pattern-ink-hex');
-  const patternAlpha = find('pattern-alpha');
+  const patternInkAlpha = find('pattern-ink-alpha');
   const fileInput = find('paint-file');
   const urlInput = find('paint-url');
   const imageStatus = find('paint-image-status');
@@ -195,11 +196,19 @@ export function createPaintEditor(onApply) {
   let stopDrag;
 
   function updateButton(button, paint) {
-    const percent = Number((paint.alpha * 100).toFixed(3)) + '%';
-    const label = paint.kind === 'gradient'
-      ? paint.stops.length + '色 · ' + paint.angle + '°'
-      : (paint.kind === 'solid' ? paint.hex : paint.kind === 'pattern' ? '模様' : '画像') + ' · ' + percent;
-    button.querySelector('.paint-value').textContent = label;
+    const value = button.querySelector('.paint-value');
+    switch (paint.kind) {
+      case 'gradient':
+        value.textContent = paint.stops.length + '色 · ' + paint.angle + '°';
+        break;
+      case 'pattern':
+        value.textContent = '模様';
+        break;
+      default: {
+        const percent = Number((paint.alpha * 100).toFixed(3)) + '%';
+        value.textContent = (paint.kind === 'solid' ? paint.hex : '画像') + ' · ' + percent;
+      }
+    }
     updateSwatch(button.querySelector('.paint-swatch span'), paint);
   }
 
@@ -229,7 +238,12 @@ export function createPaintEditor(onApply) {
             },
           }];
         }
-        if (['solid', 'gradient', 'pattern'].includes(paint?.kind)) return [name, paint];
+        if (paint?.kind === 'pattern') {
+          const { alpha = 1, baseAlpha = 1, inkAlpha = 1,
+            coverage = defaultPatternCoverage[paint.pattern], ...pattern } = paint;
+          return [name, { ...pattern, baseAlpha: baseAlpha * alpha, inkAlpha: inkAlpha * alpha, coverage }];
+        }
+        if (['solid', 'gradient'].includes(paint?.kind)) return [name, paint];
       } catch (error) {
         console.warn('Could not restore image paint', error);
       }
@@ -259,7 +273,9 @@ export function createPaintEditor(onApply) {
           pattern: patternType.value,
           size: readNumber(patternSize),
           colors: [patternBase.value, patternInk.value],
-          alpha: readNumber(patternAlpha) / 100,
+          baseAlpha: readNumber(patternBaseAlpha) / 100,
+          inkAlpha: readNumber(patternInkAlpha) / 100,
+          coverage: readNumber(patternCoverage),
         };
       case 'image':
         return {
@@ -474,7 +490,8 @@ export function createPaintEditor(onApply) {
       const hex = button.dataset.hex;
       const solid = paint.kind === 'solid' ? paint : { hex, alpha: Number(button.dataset.alpha) / 100 };
       const pattern = paint.kind === 'pattern' ? paint : {
-        pattern: 'stripes', size: 32, colors: ['#FFFFFF', '#3158D4'], alpha: 1,
+        pattern: 'stripes', size: 32, colors: ['#FFFFFF', '#3158D4'], baseAlpha: 1, inkAlpha: 1,
+        coverage: defaultPatternCoverage.stripes,
       };
       solidPicker.value = solidHex.value = solid.hex;
       solidAlpha.value = solid.alpha * 100;
@@ -482,9 +499,12 @@ export function createPaintEditor(onApply) {
       loadGradient(paint.kind === 'gradient' ? paint : gradientPaint([solid.hex, second]));
       patternType.value = pattern.pattern;
       patternSize.value = pattern.size;
+      patternCoverage.defaultValue = defaultPatternCoverage[pattern.pattern];
+      patternCoverage.value = pattern.coverage;
       patternBase.value = patternBaseHex.value = pattern.colors[0].toUpperCase();
       patternInk.value = patternInkHex.value = pattern.colors[1].toUpperCase();
-      patternAlpha.value = pattern.alpha * 100;
+      patternBaseAlpha.value = pattern.baseAlpha * 100;
+      patternInkAlpha.value = pattern.inkAlpha * 100;
       imageDraft = paint.kind === 'image' ? paint : undefined;
       pendingImage = undefined;
       fileInput.value = '';
@@ -507,6 +527,11 @@ export function createPaintEditor(onApply) {
   linkColor(solidPicker, solidHex);
   linkColor(patternBase, patternBaseHex);
   linkColor(patternInk, patternInkHex);
+  patternType.addEventListener('input', () => {
+    const usesDefault = patternCoverage.valueAsNumber === Number(patternCoverage.defaultValue);
+    patternCoverage.defaultValue = defaultPatternCoverage[patternType.value];
+    if (usesDefault) patternCoverage.value = patternCoverage.defaultValue;
+  });
   linkColor(imageBase, imageBaseHex);
   imageBackgroundEnabled.addEventListener('input', updateImageBaseInputs);
   find('paint-transparent').addEventListener('click', () => {

@@ -1,4 +1,4 @@
-import { imagePlacement, patternPaths, patternTile } from './paint.js?v=2';
+import { imagePlacement, patternPath, patternTile } from './paint.js?v=4';
 
 const autoFontSize = 100;
 const measurement = document.createElement('canvas').getContext('2d');
@@ -30,6 +30,7 @@ function textEffects({ outline, shadow, flipHorizontal, flipVertical }) {
 
 function visiblePaint(paint) {
   if (paint.kind === 'gradient') return paint.stops.some(stop => stop.alpha > 0);
+  if (paint.kind === 'pattern') return paint.baseAlpha > 0 || (paint.inkAlpha > 0 && paint.coverage > 0);
   return paint.alpha > 0;
 }
 
@@ -443,10 +444,13 @@ function fillSurface(ctx, paint, bounds, region = bounds) {
   if (paint.kind === 'pattern') {
     const tile = patternCanvas.getContext('2d');
     tile.setTransform(patternCanvas.width, 0, 0, patternCanvas.height, 0, 0);
+    tile.clearRect(0, 0, 1, 1);
+    tile.globalAlpha = paint.baseAlpha;
     tile.fillStyle = paint.colors[0];
     tile.fillRect(0, 0, 1, 1);
+    tile.globalAlpha = paint.inkAlpha;
     tile.fillStyle = paint.colors[1];
-    tile.fill(new Path2D(patternPaths[paint.pattern]));
+    tile.fill(new Path2D(patternPath(paint)));
     const pattern = ctx.createPattern(patternCanvas, 'repeat');
     const scale = paint.size / patternCanvas.width;
     pattern.setTransform({ a: scale, d: scale, e: left, f: top });
@@ -750,7 +754,7 @@ export function createLogoSvg(design, geometry) {
     if (paint.kind === 'pattern') {
       const { size } = paint;
       definitions.push(`    <pattern id="${id}" patternUnits="userSpaceOnUse" x="${coordinate(bounds.left)}" y="${coordinate(bounds.top)}" width="${size}" height="${size}" viewBox="0 0 1 1">${patternTile(paint)}</pattern>\n`);
-      fill = `fill="url(#${id})" fill-opacity="${paint.alpha}"`;
+      fill = `fill="url(#${id})"`;
     } else {
       fill = svgFill(paint, id, () => gradientLine(bounds, paint.angle));
     }
