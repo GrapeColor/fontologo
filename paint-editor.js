@@ -73,6 +73,18 @@ function readColor(picker, hex) {
   return (hex.validity.valid ? hex.value : picker.value).toUpperCase();
 }
 
+function samePaint(a, b) {
+  const settings = paint => JSON.stringify({ ...paint, src: undefined, image: undefined });
+  return a === b || (a.src === b.src && settings(a) === settings(b));
+}
+
+async function decodeImage(src) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return image;
+}
+
 async function loadImage(file) {
   const url = URL.createObjectURL(file);
   try {
@@ -89,10 +101,7 @@ async function loadImage(file) {
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
     const src = canvas.toDataURL('image/png');
-    const image = new Image();
-    image.src = src;
-    await image.decode();
-    return { name: file.name, src, image };
+    return { name: file.name, src, image: await decodeImage(src) };
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -128,7 +137,10 @@ export function createPaintEditor(onApply) {
   const imageBase = find('image-base');
   const imageBaseAlpha = find('image-base-alpha');
   const buttons = [...document.querySelectorAll('[data-paint]')];
-  const paintByTarget = new Map();
+  const defaults = new Map(buttons.map(button => [button.dataset.paint, {
+    kind: 'solid', hex: button.dataset.hex, alpha: Number(button.dataset.alpha) / 100,
+  }]));
+  let paintByTarget = new Map();
   let target;
   let imageDraft;
   let pendingImage;
@@ -142,12 +154,32 @@ export function createPaintEditor(onApply) {
     updateSwatch(button.querySelector('.paint-swatch span'), paint);
   }
 
-  function reset() {
+  function restore(paints) {
     for (const button of buttons) {
-      const paint = { kind: 'solid', hex: button.dataset.hex, alpha: Number(button.dataset.alpha) / 100 };
-      paintByTarget.set(button.dataset.paint, paint);
-      updateButton(button, paint);
+      const paint = paints.get(button.dataset.paint);
+      if (paint !== paintByTarget.get(button.dataset.paint)) updateButton(button, paint);
     }
+    paintByTarget = paints;
+  }
+
+  function reset() {
+    if ([...defaults].some(([name, paint]) => !samePaint(paint, paintByTarget.get(name)))) restore(defaults);
+  }
+
+  async function fromStorage(saved) {
+    const entries = await Promise.all([...defaults].map(async ([name, fallback]) => {
+      const paint = saved.get(name);
+      try {
+        if (paint?.kind === 'image' && paint.src?.startsWith('data:image/png;base64,')) {
+          return [name, { ...paint, image: await decodeImage(paint.src) }];
+        }
+        if (['solid', 'gradient', 'pattern'].includes(paint?.kind)) return [name, paint];
+      } catch (error) {
+        console.warn('Could not restore image paint', error);
+      }
+      return [name, fallback];
+    }));
+    return new Map(entries);
   }
 
   function readStops() {
@@ -354,12 +386,21 @@ export function createPaintEditor(onApply) {
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (submit.disabled) return;
+    const name = target.dataset.paint;
     const paint = readDraft();
-    paintByTarget.set(target.dataset.paint, paint);
-    updateButton(target, paint);
     dialog.close();
+    if (samePaint(paint, paintByTarget.get(name))) return;
+    paintByTarget = new Map(paintByTarget);
+    paintByTarget.set(name, paint);
+    updateButton(target, paint);
     onApply();
   });
-  reset();
-  return { read: name => paintByTarget.get(name), reset };
+  restore(defaults);
+  return {
+    read: name => paintByTarget.get(name),
+    snapshot: () => paintByTarget,
+    fromStorage,
+    restore,
+    reset,
+  };
 }

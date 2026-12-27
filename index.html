@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=28">
-  <script type="module" src="./app.js?v=26"></script>
+  <link rel="stylesheet" href="./styles.css?v=29">
+  <script type="module" src="./app.js?v=28"></script>
 </head>
 <body>
   <header class="topbar">
@@ -22,6 +22,12 @@
         <span class="theme-icon" aria-hidden="true"></span>
       </button>
       <button type="button" id="reset" class="ghost">リセット</button>
+      <button type="button" id="undo" class="ghost history-button" aria-label="元に戻す" aria-keyshortcuts="Control+Z Meta+Z" data-tooltip="元に戻す" disabled>
+        <span aria-hidden="true">↶</span>
+      </button>
+      <button type="button" id="redo" class="ghost history-button" aria-label="やり直す" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y" data-tooltip="やり直す" disabled>
+        <span aria-hidden="true">↷</span>
+      </button>
       <button type="submit" form="editor" id="save" class="primary" aria-label="ダウンロード">
         <span class="download-icon" aria-hidden="true"></span><span class="download-label">ダウンロード</span>
       </button>
@@ -149,7 +155,7 @@
         <details class="panel" aria-labelledby="text-title" open>
           <summary><h3 id="text-title">テキスト</h3></summary>
           <div class="panel-content">
-            <textarea aria-labelledby="text-title" id="text" name="text" rows="2" spellcheck="false">fontologo</textarea>
+            <textarea aria-labelledby="text-title" id="text" name="text" rows="2" spellcheck="false"></textarea>
             <div class="segments align" role="radiogroup" aria-label="配置">
               <label data-tooltip="左揃え"><input type="radio" name="align" value="left"><span class="align-icon left" aria-hidden="true"></span><span class="sr-only">左揃え</span></label>
               <label data-tooltip="中央揃え"><input type="radio" name="align" value="center" checked><span class="align-icon" aria-hidden="true"></span><span class="sr-only">中央揃え</span></label>

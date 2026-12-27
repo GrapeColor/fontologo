@@ -149,7 +149,6 @@ function fontCss(family, data, descriptors) {
 }
 
 export async function loadLogoFont(source) {
-  const family = `LogoFont${++nextFontId}`;
   const cachedData = new Map();
 
   function download(url) {
@@ -159,46 +158,58 @@ export async function loadLogoFont(source) {
     return cachedData.get(url.href);
   }
 
-  async function buildFace(bytes, descriptors) {
-    const { face, mime } = await makeFace(family, bytes, descriptors);
-    const data = await makeDataUrl(bytes, mime);
-    return { face, css: fontCss(family, data, descriptors) };
-  }
-
-  let label;
-  let loaded;
   if (source.type === 'file') {
-    label = source.file.name;
     const bytes = await source.file.arrayBuffer();
-    loaded = [await buildFace(bytes, fontData(bytes))];
-  } else {
-    const url = webUrl(source.url);
-    const response = await fetchFont(url, source.signal);
-    const bytes = await response.arrayBuffer();
-    if (fontMime(bytes)) {
-      label = url.pathname.split('/').pop() || url.hostname;
-      try {
-        label = decodeURIComponent(label);
-      } catch {}
-      loaded = [await buildFace(bytes, fontData(bytes))];
-    } else {
-      const rules = fontRules(new TextDecoder().decode(bytes), response.url || url);
-      label = rules.label;
-      loaded = await Promise.all(rules.faces.map(async ({ urls, descriptors }) => {
-        let error;
-        for (const fileUrl of urls) {
-          try {
-            return await buildFace(await download(fileUrl), descriptors);
-          } catch (failure) {
-            error = failure;
-          }
-        }
-        throw error;
-      }));
-    }
+    return restoreLogoFont({ label: source.file.name, faces: [{ bytes, descriptors: fontData(bytes) }] });
   }
 
-  const font = { label, family, css: loaded.map(item => item.css).join('\n') };
+  const url = webUrl(source.url);
+  const response = await fetchFont(url, source.signal);
+  const bytes = await response.arrayBuffer();
+  if (fontMime(bytes)) {
+    let label = url.pathname.split('/').pop() || url.hostname;
+    try {
+      label = decodeURIComponent(label);
+    } catch {}
+    return restoreLogoFont({ label, faces: [{ bytes, descriptors: fontData(bytes) }] });
+  }
+
+  const rules = fontRules(new TextDecoder().decode(bytes), response.url || url);
+  const family = `LogoFont${++nextFontId}`;
+  const faces = await Promise.all(rules.faces.map(async ({ urls, descriptors }) => {
+    let error;
+    for (const fileUrl of urls) {
+      try {
+        const data = { bytes: await download(fileUrl), descriptors };
+        return await buildFace(family, data);
+      } catch (failure) {
+        error = failure;
+      }
+    }
+    throw error;
+  }));
+  return registerFont(rules.label, family, faces);
+}
+
+async function buildFace(family, source) {
+  const { bytes, descriptors } = source;
+  const { face, mime } = await makeFace(family, bytes, descriptors);
+  const data = await makeDataUrl(bytes, mime);
+  return { face, css: fontCss(family, data, descriptors), source };
+}
+
+export async function restoreLogoFont({ label, faces }) {
+  const family = `LogoFont${++nextFontId}`;
+  return registerFont(label, family, await Promise.all(faces.map(face => buildFace(family, face))));
+}
+
+function registerFont(label, family, loaded) {
+  const font = {
+    label,
+    family,
+    css: loaded.map(item => item.css).join('\n'),
+    source: { label, faces: loaded.map(item => item.source) },
+  };
   const faces = loaded.map(item => item.face);
   faces.forEach(face => document.fonts.add(face));
   registeredFaces.set(font, faces);

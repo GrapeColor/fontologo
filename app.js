@@ -1,10 +1,12 @@
-import { loadLogoFont, releaseLogoFont } from './fonts.js';
+import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=2';
 import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=13';
-import { createPaintEditor } from './paint-editor.js?v=7';
+import { createPaintEditor } from './paint-editor.js?v=9';
+import { openAssets, readPreference, writePreference } from './settings.js';
 
 const find = (id) => document.getElementById(id);
 const form = find('editor');
 const fields = form.elements;
+const editableFields = [...form.querySelectorAll('input[name], select[name], textarea[name], #font-url, [data-target]')];
 const paddingGroups = [...form.querySelectorAll('[data-padding-mode]')];
 const canvas = find('preview');
 const artboard = find('artboard');
@@ -15,7 +17,10 @@ const fitButton = find('fit');
 const minZoom = 0.001;
 const previewPointers = new Map();
 const fontUrl = find('font-url');
+const undoButton = find('undo');
+const redoButton = find('redo');
 const saveButton = find('save');
+const paintDialog = find('paint-dialog');
 const dimensionsOutput = find('dimensions');
 const layoutWidth = find('layout-width');
 const layoutHeight = find('layout-height');
@@ -24,13 +29,14 @@ const layoutStretch = find('layout-stretch');
 const fontStatus = find('font-status');
 const status = find('status');
 const exportStatus = find('export-status');
-const fonts = new Map();
+const noCustomFonts = new Map();
+const history = [];
+const historyLimit = 50;
 const textEffects = ['outline', 'shadow'];
 const emojiPreset = { format: 'png', layoutMode: 'image', width: 128, height: 128, rasterScale: 4 };
 const paints = createPaintEditor(() => {
-  report(exportStatus, '');
-  report(status, '');
-  scheduleRender();
+  recordEdit();
+  refreshPreview();
 });
 
 const theme = find('theme');
@@ -133,6 +139,9 @@ theme.addEventListener('click', () => {
 });
 
 let pendingFont;
+let fonts = noCustomFonts;
+let historyIndex = 0;
+let draftEdit;
 let exporting = false;
 let manualLayoutMode;
 let manualZoom = null;
@@ -142,6 +151,9 @@ let previewCenterX = 0;
 let previewCenterY = 0;
 let previewGesture;
 let renderFrame;
+let writeAssets;
+let savedPaints;
+let savedFonts;
 
 function report(element, message, error = false) {
   element.textContent = message;
@@ -150,6 +162,137 @@ function report(element, message, error = false) {
 
 function updateSaveButton() {
   saveButton.disabled = exporting || Boolean(pendingFont);
+}
+
+function fieldProperty(field) {
+  return field.type === 'radio' || field.type === 'checkbox' ? 'checked' : 'value';
+}
+
+function fieldKey(field) {
+  if (field.type === 'radio') return field.name + ':' + field.value;
+  return field.id || field.name || 'slider:' + field.dataset.target;
+}
+
+function saveSettings(snapshot) {
+  writePreference('edits', {
+    values: Object.fromEntries(editableFields.map((field, index) => [fieldKey(field), snapshot.values[index]])),
+    manualLayoutMode: snapshot.manualLayoutMode,
+  });
+  if (!writeAssets || (snapshot.paints === savedPaints && snapshot.fonts === savedFonts)) return;
+  const changes = {};
+  if (snapshot.paints !== savedPaints) {
+    changes.paints = new Map([...snapshot.paints].map(([name, { image, ...paint }]) => [name, paint]));
+    savedPaints = snapshot.paints;
+  }
+  if (snapshot.fonts !== savedFonts) {
+    changes.fonts = new Map([...snapshot.fonts].map(([type, font]) => [type, font.source]));
+    savedFonts = snapshot.fonts;
+  }
+  writeAssets(changes).catch((error) => {
+    if (changes.paints && savedPaints === snapshot.paints) savedPaints = undefined;
+    if (changes.fonts && savedFonts === snapshot.fonts) savedFonts = undefined;
+    console.warn('Could not save editor settings', error);
+  });
+}
+
+async function restoreAssets(saved) {
+  if (saved.paints instanceof Map) paints.restore(await paints.fromStorage(saved.paints));
+  if (saved.fonts instanceof Map) {
+    await Promise.all(['file', 'url'].map(async (type) => {
+      if (!saved.fonts.has(type)) return;
+      try {
+        const font = await restoreLogoFont(saved.fonts.get(type));
+        if (fonts === noCustomFonts) fonts = new Map();
+        fonts.set(type, font);
+      } catch (error) {
+        console.warn('Could not restore font', error);
+      }
+    }));
+  }
+}
+
+function restorePreferences() {
+  const { values, manualLayoutMode: layout } = readPreference('edits') ?? {};
+  for (const field of editableFields) {
+    const property = fieldProperty(field);
+    const value = values?.[fieldKey(field)];
+    if (typeof value === typeof field[property]) field[property] = value;
+  }
+  if (['image', 'font', 'both'].includes(layout)) manualLayoutMode = layout;
+  const zoom = readPreference('zoom');
+  if (Number.isFinite(zoom) && zoom >= minZoom) manualZoom = zoom;
+}
+
+function captureEdit() {
+  return {
+    values: editableFields.map(field => field[fieldProperty(field)]),
+    manualLayoutMode,
+    paints: paints.snapshot(),
+    fonts,
+  };
+}
+
+function sameEdit(a, b) {
+  return a.manualLayoutMode === b.manualLayoutMode && a.paints === b.paints && a.fonts === b.fonts
+    && a.values.every((value, index) => value === b.values[index]);
+}
+
+function updateHistoryButtons() {
+  undoButton.disabled = historyIndex === 0 && !draftEdit;
+  redoButton.disabled = historyIndex === history.length - 1 || Boolean(draftEdit);
+}
+
+function commitEdit(snapshot) {
+  if (!sameEdit(snapshot, history[historyIndex])) {
+    const discarded = history.splice(historyIndex + 1, Infinity, snapshot);
+    if (history.length > historyLimit + 1) discarded.push(history.shift());
+    historyIndex = history.length - 1;
+
+    if (discarded.length) {
+      const retainedFonts = new Set(history.flatMap(edit => [...edit.fonts.values()]));
+      const discardedFonts = new Set(discarded.flatMap(edit => [...edit.fonts.values()]));
+      for (const font of discardedFonts) {
+        if (!retainedFonts.has(font)) releaseLogoFont(font);
+      }
+    }
+  }
+  updateHistoryButtons();
+}
+
+function finishEdit(event) {
+  if (!draftEdit || (event && event.target !== draftEdit.field)) return;
+  const { snapshot } = draftEdit;
+  draftEdit = undefined;
+  commitEdit(snapshot);
+}
+
+function recordEdit(field) {
+  if (draftEdit?.field !== field) finishEdit();
+  const snapshot = captureEdit();
+  if (field) {
+    draftEdit = sameEdit(snapshot, history[historyIndex]) ? undefined : { field, snapshot };
+    updateHistoryButtons();
+  } else {
+    commitEdit(snapshot);
+  }
+  saveSettings(snapshot);
+}
+
+function moveHistory(offset) {
+  finishEdit();
+  const next = historyIndex + offset;
+  if (!history[next]) return;
+  historyIndex = next;
+  const snapshot = history[next];
+
+  cancelFontLoad();
+  editableFields.forEach((field, index) => { field[fieldProperty(field)] = snapshot.values[index]; });
+  manualLayoutMode = snapshot.manualLayoutMode;
+  fonts = snapshot.fonts;
+  paints.restore(snapshot.paints);
+  refreshEditor();
+  updateHistoryButtons();
+  saveSettings(snapshot);
 }
 
 function readNumber(name) {
@@ -272,6 +415,12 @@ function scheduleRender() {
   renderFrame = requestAnimationFrame(() => render());
 }
 
+function refreshPreview() {
+  report(exportStatus, '');
+  report(status, '');
+  scheduleRender();
+}
+
 function refreshSource() {
   const source = fields.source.value;
   for (const type of ['system', 'file', 'url']) {
@@ -280,7 +429,6 @@ function refreshSource() {
   const font = fonts.get(source);
   const label = font?.label ?? fields.system.selectedOptions[0].textContent;
   report(fontStatus, source === 'system' ? '' : '使用中  ' + label);
-  scheduleRender();
 }
 
 function cancelFontLoad() {
@@ -302,10 +450,11 @@ async function selectFont(source) {
       releaseLogoFont(font);
       return;
     }
-    const previous = fonts.get(source.type);
-    if (previous) releaseLogoFont(previous);
+    fonts = new Map(fonts);
     fonts.set(source.type, font);
     refreshSource();
+    recordEdit();
+    scheduleRender();
   } catch (error) {
     if (pendingFont === request) {
       console.warn('Font load failed', error);
@@ -392,6 +541,14 @@ function refreshPaddingControls() {
   }
 }
 
+function refreshEditor() {
+  textEffects.forEach(refreshEffectControls);
+  refreshLayoutControls();
+  refreshPaddingControls();
+  refreshSource();
+  refreshPreview();
+}
+
 function changePaddingMode() {
   const previousGroup = paddingGroups.find(group => !group.disabled);
   refreshPaddingControls();
@@ -410,7 +567,6 @@ function changePaddingMode() {
 
 for (const name of textEffects) {
   fields[name + 'Enabled'].addEventListener('input', () => refreshEffectControls(name));
-  refreshEffectControls(name);
 }
 
 for (const slider of form.querySelectorAll('[data-target]')) {
@@ -422,15 +578,41 @@ for (const slider of form.querySelectorAll('[data-target]')) {
 }
 
 form.addEventListener('input', (event) => {
-  if (event.target.name === 'layoutMode' || event.target.name === 'format') refreshLayoutControls();
-  if (event.target.name === 'paddingMode') changePaddingMode();
-  if (event.target.name === 'source') {
+  const field = event.target;
+  if (field.name === 'layoutMode' || field.name === 'format') refreshLayoutControls();
+  if (field.name === 'paddingMode') changePaddingMode();
+  if (field.name === 'source') {
     cancelFontLoad();
     refreshSource();
   }
-  report(exportStatus, '');
-  report(status, '');
-  scheduleRender();
+  if (editableFields.includes(field)) {
+    const continuous = field.matches('textarea, input[type="text"], input[type="number"], input[type="range"]');
+    recordEdit(continuous ? field : undefined);
+  }
+  refreshPreview();
+});
+
+form.addEventListener('change', finishEdit);
+form.addEventListener('focusout', finishEdit);
+form.addEventListener('beforeinput', (event) => {
+  if (!event.cancelable || event.isComposing) return;
+  if (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') return;
+  event.preventDefault();
+  if (!paintDialog.open && form.contains(document.activeElement)) {
+    moveHistory(event.inputType === 'historyUndo' ? -1 : 1);
+  }
+});
+
+undoButton.addEventListener('click', () => moveHistory(-1));
+redoButton.addEventListener('click', () => moveHistory(1));
+document.addEventListener('keydown', (event) => {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return;
+  if ((!event.ctrlKey && !event.metaKey) || paintDialog.open) return;
+  if (!form.contains(event.target) && event.target.matches?.('input, textarea, [contenteditable]')) return;
+  const key = event.key.toLowerCase();
+  if (key !== 'z' && (key !== 'y' || event.shiftKey)) return;
+  event.preventDefault();
+  moveHistory(key === 'y' || event.shiftKey ? 1 : -1);
 });
 
 form.addEventListener('invalid', (event) => {
@@ -444,7 +626,10 @@ function zoomText() {
 }
 
 function setZoom(percent) {
-  manualZoom = percent;
+  if (manualZoom !== percent) {
+    manualZoom = percent;
+    writePreference('zoom', manualZoom);
+  }
   zoomInput.setCustomValidity('');
   render(true, true);
   startPreviewGesture();
@@ -470,6 +655,7 @@ function movePreview(anchor, position, percent = displayedZoom) {
     const zoom = Math.min(maxZoom, Math.max(minZoom, Number(percent.toPrecision(5))));
     if (zoom !== displayedZoom) {
       manualZoom = zoom;
+      writePreference('zoom', manualZoom);
       zoomInput.setCustomValidity('');
       render(true);
     }
@@ -572,17 +758,12 @@ fitButton.addEventListener('click', () => setZoom(null));
 viewport.addEventListener('dblclick', () => setZoom(null));
 find('reset').addEventListener('click', () => {
   cancelFontLoad();
-  for (const font of fonts.values()) releaseLogoFont(font);
-  fonts.clear();
+  fonts = noCustomFonts;
   manualLayoutMode = undefined;
   form.reset();
   paints.reset();
-  textEffects.forEach(refreshEffectControls);
-  refreshLayoutControls();
-  refreshPaddingControls();
-  report(status, '');
-  report(exportStatus, '');
-  refreshSource();
+  refreshEditor();
+  recordEdit();
   setZoom(null);
 });
 
@@ -663,10 +844,23 @@ form.addEventListener('submit', async (event) => {
   }
 });
 
+const editingAreas = [form, viewport.closest('.preview'), find('reset').parentElement];
+editingAreas.forEach(area => { area.inert = true; });
+restorePreferences();
+try {
+  const { saved, write } = await openAssets();
+  writeAssets = write;
+  await restoreAssets(saved);
+} catch (error) {
+  console.warn('Could not restore editor settings', error);
+}
+savedPaints = paints.snapshot();
+savedFonts = fonts;
+refreshEditor();
+history.push(captureEdit());
+updateHistoryButtons();
+editingAreas.forEach(area => { area.inert = false; });
 new ResizeObserver(scheduleRender).observe(viewport);
-refreshLayoutControls();
-refreshPaddingControls();
-refreshSource();
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register(new URL('./sw.js', import.meta.url)).catch((error) => {
