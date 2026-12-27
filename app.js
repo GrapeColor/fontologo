@@ -1,6 +1,6 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=2';
-import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=21';
-import { createPaintEditor } from './paint-editor.js?v=26';
+import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=22';
+import { createPaintEditor } from './paint-editor.js?v=27';
 import { openAssets, readPreference, writePreference } from './settings.js';
 import { updateSliderProgress } from './slider.js';
 
@@ -55,8 +55,9 @@ const noCustomFonts = new Map();
 const history = [];
 const historyLimit = 50;
 const textEffects = ['outline', 'shadow'];
+const compositeFields = Object.fromEntries(['foreground', ...textEffects].map(name => [name, fields[name + 'Composite']]));
 const emojiPreset = { format: 'png', layoutMode: 'image', width: 128, height: 128, rasterScale: 4 };
-const paints = createPaintEditor(() => {
+const paints = createPaintEditor(compositeFields, () => {
   recordEdit();
   refreshPreview();
 });
@@ -378,6 +379,7 @@ function readEffect(name) {
   if (!fields[name + 'Enabled'].checked) return undefined;
   return {
     paint: paints.read(name),
+    composite: compositeFields[name].value,
     size: readNumber(name + 'Size'),
     blur: readNumber(name + 'Blur'),
   };
@@ -425,6 +427,7 @@ function readDesign(preset) {
     lineHeight: readNumber('lineHeight'),
     stretch: preset ? null : readNumber('stretch') / 100,
     foreground: paints.read('foreground'),
+    foregroundComposite: compositeFields.foreground.value,
     background: paints.read('background'),
     outline: readEffect('outline'),
     shadow,
@@ -882,6 +885,7 @@ find('reset').addEventListener('click', () => {
   fonts = noCustomFonts;
   manualLayoutMode = undefined;
   form.reset();
+  for (const field of Object.values(compositeFields)) field.value = 'blend';
   paints.reset();
   refreshEditor();
   recordEdit();

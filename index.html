@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="stylesheet" href="./styles.css?v=55">
-  <script type="module" src="./app.js?v=53"></script>
+  <script type="module" src="./app.js?v=55"></script>
 </head>
 <body>
   <header class="topbar">
@@ -63,6 +63,9 @@
     </section>
     <aside id="inspector" class="inspector" aria-label="設定">
       <form id="editor">
+        <input type="hidden" name="foregroundComposite" value="blend">
+        <input type="hidden" name="outlineComposite" value="blend">
+        <input type="hidden" name="shadowComposite" value="blend">
         <section class="panel output-panel" aria-labelledby="export-title">
           <div class="split">
             <h3 id="export-title">出力形式</h3>
@@ -430,6 +433,13 @@
         <div class="paint-preview" aria-hidden="true"><span></span></div>
       </header>
       <div class="paint-body">
+        <label class="split paint-row" id="paint-composite-row" hidden>
+          <span>透過合成方法</span>
+          <select id="paint-composite" disabled>
+            <option value="blend">背景と合成</option>
+            <option value="cutout">背景をくり抜く</option>
+          </select>
+        </label>
         <div class="segments paint-kinds" role="radiogroup" aria-label="塗りの種類">
           <label><input type="radio" name="kind" value="solid" checked><span>単色</span></label>
           <label><input type="radio" name="kind" value="gradient"><span>グラデーション</span></label>

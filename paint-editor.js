@@ -146,7 +146,7 @@ async function loadUrlImage(value) {
   }
 }
 
-export function createPaintEditor(onApply) {
+export function createPaintEditor(compositeFields, onApply) {
   const find = id => document.getElementById(id);
   const dialog = find('paint-dialog');
   const form = find('paint-form');
@@ -154,6 +154,8 @@ export function createPaintEditor(onApply) {
   const preview = dialog.querySelector('.paint-preview span');
   const options = [...form.querySelectorAll('[data-kind]')];
   const submit = form.querySelector('[type="submit"]');
+  const compositeRow = find('paint-composite-row');
+  const composite = find('paint-composite');
   const solidPicker = find('solid-picker');
   const solidHex = find('solid-hex');
   const solidAlpha = find('solid-alpha');
@@ -487,6 +489,9 @@ export function createPaintEditor(onApply) {
       target = button;
       title.textContent = find(button.dataset.paint + '-paint-label').textContent;
       const paint = paintByTarget.get(button.dataset.paint);
+      const compositeField = compositeFields[button.dataset.paint];
+      compositeRow.hidden = composite.disabled = !compositeField;
+      composite.value = compositeField?.value === 'cutout' ? 'cutout' : 'blend';
       const hex = button.dataset.hex;
       const solid = paint.kind === 'solid' ? paint : { hex, alpha: Number(button.dataset.alpha) / 100 };
       const pattern = paint.kind === 'pattern' ? paint : {
@@ -674,11 +679,16 @@ export function createPaintEditor(onApply) {
     if (submit.disabled) return;
     const name = target.dataset.paint;
     const paint = readDraft();
+    const paintChanged = !samePaint(paint, paintByTarget.get(name));
+    const compositeField = compositeFields[name];
+    const compositeChanged = compositeField && compositeField.value !== composite.value;
     dialog.close();
-    if (samePaint(paint, paintByTarget.get(name))) return;
-    paintByTarget = new Map(paintByTarget);
-    paintByTarget.set(name, paint);
-    updateButton(target, paint);
+    if (!paintChanged && !compositeChanged) return;
+    if (paintChanged) {
+      paintByTarget = new Map(paintByTarget).set(name, paint);
+      updateButton(target, paint);
+    }
+    if (compositeChanged) compositeField.value = composite.value;
     onApply();
   });
   restore(defaults);

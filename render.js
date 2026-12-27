@@ -1,6 +1,7 @@
 import { imagePlacement, patternPath, patternTile } from './paint.js?v=4';
 
 const autoFontSize = 100;
+const cutoutPaint = { kind: 'solid', hex: '#ffffff', alpha: 1 };
 const measurement = document.createElement('canvas').getContext('2d');
 const effectCanvas = document.createElement('canvas');
 const patternCanvas = document.createElement('canvas');
@@ -14,8 +15,10 @@ const graphemes = typeof Intl.Segmenter === 'function'
 
 function textEffects({ outline, shadow, flipHorizontal, flipVertical }) {
   const effects = [];
-  if (shadow && visiblePaint(shadow.paint)) effects.push({ ...shadow, fill: true });
-  if (outline?.size > 0 && visiblePaint(outline.paint)) {
+  if (shadow && (shadow.composite === 'cutout' || visiblePaint(shadow.paint))) {
+    effects.push({ ...shadow, fill: true });
+  }
+  if (outline?.size > 0 && (outline.composite === 'cutout' || visiblePaint(outline.paint))) {
     effects.push({ ...outline, fill: false, offsetX: 0, offsetY: 0 });
   }
   if (flipHorizontal || flipVertical) {
@@ -563,7 +566,8 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY, decorationPaint = 'al
   const solid = paint.kind === 'solid' ? paint : null;
   const blur = effect.blur * Math.sqrt(ratioX * ratioY);
   const halo = Math.ceil(3 * blur) + 2;
-  const blurPaintMask = !solid && blur > 0 && !('filter' in ctx);
+  const blurPaintMask = blur > 0 && !('filter' in ctx)
+    && (!solid || ctx.globalCompositeOperation === 'destination-out');
   const padding = blurPaintMask ? halo : 2;
   const left = Math.max(-halo, Math.floor(bounds.left * ratioX) - padding);
   const right = Math.min(canvas.width + halo, Math.ceil(bounds.right * ratioX) + padding);
@@ -620,7 +624,7 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY, decorationPaint = 'al
   if (blur > 0) {
     if ('filter' in ctx) {
       ctx.filter = `blur(${blur}px)`;
-    } else if (solid) {
+    } else if (solid && !blurPaintMask) {
       const shift = Math.max(1, right + 1);
       drawX -= shift;
       ctx.shadowColor = solid.hex;
@@ -643,7 +647,7 @@ function foregroundMask(paint) {
 export function drawLogo(canvas, design, geometry) {
   const ctx = canvas.getContext('2d');
   const { width, height, projection } = geometry;
-  const { foreground, background, decorations = [] } = design;
+  const { foreground, foregroundComposite, background, decorations = [] } = design;
   const linkedDecoration = decorations.some(({ color }) => color === null);
   const decorationPaint = linkedDecoration ? 'linked' : null;
   const ratioX = canvas.width / width;
@@ -654,7 +658,22 @@ export function drawLogo(canvas, design, geometry) {
   ctx.clearRect(0, 0, width, height);
   const artboard = { left: 0, top: 0, right: width, bottom: height };
   fillSurface(ctx, background, artboard);
-  for (const effect of geometry.effects) drawEffect(ctx, geometry, effect, ratioX, ratioY);
+  if (geometry.inkBounds && visiblePaint(background)) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+    for (const effect of geometry.effects) {
+      if (effect.composite === 'cutout') {
+        drawEffect(ctx, geometry, { ...effect, paint: cutoutPaint }, ratioX, ratioY);
+      }
+    }
+    if (foregroundComposite === 'cutout') {
+      drawEffect(ctx, geometry, foregroundMask(cutoutPaint), ratioX, ratioY, decorationPaint);
+    }
+    ctx.restore();
+  }
+  for (const effect of geometry.effects) {
+    if (visiblePaint(effect.paint)) drawEffect(ctx, geometry, effect, ratioX, ratioY);
+  }
   if (projection) {
     const { a, b, c, d, e, f } = projection;
     ctx.transform(a, b, c, d, e, f);
@@ -722,7 +741,7 @@ function svgRegion({ left, top, right, bottom }) {
 }
 
 export function createLogoSvg(design, geometry) {
-  const { foreground, background, font, style, weight, decorations = [] } = design;
+  const { foreground, foregroundComposite, background, font, style, weight, decorations = [] } = design;
   const { width, height, fontSize, letterSpacing, offsetX, offsetY, scaleX, scale, lines, effects, projection } = geometry;
   const fontCss = font.css ? `  <style>${escapeXml(font.css)}</style>\n` : '';
   const projectedTransform = projection
@@ -768,7 +787,8 @@ export function createLogoSvg(design, geometry) {
     return svgSurface(paint, `paint-${id}`, bounds, region, ` mask="url(#mask-${id})"`);
   }
 
-  const backgroundLayer = svgSurface(background, 'paint-background', artboard);
+  const canCutBackground = geometry.inkBounds && visiblePaint(background);
+  const backgroundCutouts = [];
   const linkedDecoration = decorations.some(({ color }) => color === null);
   const sharedOpacity = linkedDecoration && foreground.kind === 'solid' ? foreground.alpha : 1;
   const foregroundPaint = sharedOpacity < 1 ? { ...foreground, alpha: 1 } : foreground;
@@ -812,16 +832,22 @@ export function createLogoSvg(design, geometry) {
     const offset = `translate(${effect.offsetX} ${effect.offsetY})`;
     const { paint } = effect;
     const solid = paint.kind === 'solid' ? paint : null;
-    const color = solid?.hex ?? '#ffffff';
-    const stroke = effect.size
-      ? ` stroke="${color}" stroke-width="${coordinate(2 * effect.size / scale)}" stroke-linejoin="round"`
-      : '';
-    const fillColor = effect.fill ? color : 'none';
-    const paintOverride = scaledGradient ? ` style="--line-paint:${fillColor}"` : '';
     const placement = `transform="${projectedTransform}${offset} ${transform}"`;
-    const textShape = `<use href="#logo-text" ${placement} fill="${fillColor}"${stroke}${paintOverride}/>`;
-    const shape = textShape + drawnDecorations.map(({ kind }) =>
-      decorationShape(kind, placement, `fill="${fillColor}"${stroke}${paintOverride}`)).join('');
+    function effectShape(color) {
+      const stroke = effect.size
+        ? ` stroke="${color}" stroke-width="${coordinate(2 * effect.size / scale)}" stroke-linejoin="round"`
+        : '';
+      const fillColor = effect.fill ? color : 'none';
+      const paintOverride = scaledGradient ? ` style="--line-paint:${fillColor}"` : '';
+      const attributes = `fill="${fillColor}"${stroke}${paintOverride}`;
+      return `<use href="#logo-text" ${placement} ${attributes}/>` + drawnDecorations.map(({ kind }) =>
+        decorationShape(kind, placement, attributes)).join('');
+    }
+    if (canCutBackground && effect.composite === 'cutout') {
+      backgroundCutouts.push(`<g${filter}>${effectShape(cutoutPaint.hex)}</g>`);
+    }
+    if (!visiblePaint(paint)) return '';
+    const shape = effectShape(solid?.hex ?? '#ffffff');
     if (solid) {
       return `  <g opacity="${solid.alpha}"${filter}>
     ${shape}
@@ -841,6 +867,12 @@ export function createLogoSvg(design, geometry) {
   const placement = `transform="${projectedTransform}${transform}"`;
   const textShape = `<use href="#logo-text" ${placement}`;
   const linkedDecorations = drawnDecorations.filter(({ color }) => color === null);
+  if (canCutBackground && foregroundComposite === 'cutout') {
+    const paintOverride = scaledGradient ? ` style="--line-paint:${cutoutPaint.hex}"` : '';
+    const attributes = `fill="${cutoutPaint.hex}"${paintOverride}`;
+    backgroundCutouts.push(`${textShape} ${attributes}/>` + linkedDecorations.map(({ kind }) =>
+      decorationShape(kind, placement, attributes)).join(''));
+  }
   let foregroundLayer = `${textShape} ${foregroundFill}/>`;
   if (linkedDecorations.length) {
     foregroundLayer += linkedDecorations.map(({ kind }) => `\n  ${decorationShape(kind, placement, foregroundFill)}`).join('');
@@ -855,6 +887,18 @@ export function createLogoSvg(design, geometry) {
   }
   const decorationLayer = drawnDecorations.filter(({ color }) => color !== null)
     .map(({ kind, color }) => `  ${decorationShape(kind, placement, `fill="${escapeXml(color)}"`)}\n`).join('');
+  let backgroundMask = '';
+  if (backgroundCutouts.length) {
+    const region = svgRegion(artboard);
+    definitions.push(`    <filter id="invert-cutout-alpha" filterUnits="userSpaceOnUse" ${region}>
+      <feComponentTransfer in="SourceAlpha"><feFuncA type="table" tableValues="1 0"/></feComponentTransfer>
+    </filter>
+    <mask id="mask-background" maskUnits="userSpaceOnUse" ${region} style="mask-type:alpha">
+      <g filter="url(#invert-cutout-alpha)">${backgroundCutouts.join('')}</g>
+    </mask>\n`);
+    backgroundMask = ' mask="url(#mask-background)"';
+  }
+  const backgroundLayer = svgSurface(background, 'paint-background', artboard, artboard, backgroundMask);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
 ${fontCss}  <defs>
 ${filters}${definitions.join('')}
