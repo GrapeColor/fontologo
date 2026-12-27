@@ -1,11 +1,29 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=2';
-import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=13';
+import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=16';
 import { createPaintEditor } from './paint-editor.js?v=10';
 import { openAssets, readPreference, writePreference } from './settings.js';
 
 const find = (id) => document.getElementById(id);
 const form = find('editor');
 const fields = form.elements;
+const decorationControls = [...fields.decorationLine].map(toggle => {
+  const options = find('decoration-options').content.firstElementChild.cloneNode(true);
+  options.id = toggle.id + '-options';
+  toggle.setAttribute('aria-controls', options.id);
+  const label = toggle.closest('label');
+  label.id = toggle.id + '-label';
+  options.setAttribute('aria-labelledby', label.id);
+  toggle.closest('.decoration-line').append(options);
+  const controls = Object.fromEntries([...options.querySelectorAll('[data-setting]')].map(field => {
+    const key = field.dataset.setting;
+    field.id = toggle.id + '-' + key;
+    if (key !== 'hex') field.name = field.id;
+    const label = options.querySelector(`[data-label="${key}"]`);
+    if (label) label.htmlFor = field.id;
+    return [key, field];
+  }));
+  return { toggle, options, customColor: options.querySelector('[data-custom-color]'), ...controls };
+});
 const editableFields = [...form.querySelectorAll('input[name], select[name], textarea[name], #font-url, [data-target]')];
 const paddingGroups = [...form.querySelectorAll('[data-padding-mode]')];
 const canvas = find('preview');
@@ -213,9 +231,15 @@ async function restoreAssets(saved) {
 
 function restorePreferences() {
   const { values, manualLayoutMode: layout } = readPreference('edits') ?? {};
+  const previousDecorationKeys = {
+    style: 'decoration-style',
+    thickness: 'decoration-thickness',
+    'color-mode': 'decoration-color-mode',
+    color: 'decoration-color',
+  };
   for (const field of editableFields) {
     const property = fieldProperty(field);
-    const value = values?.[fieldKey(field)];
+    const value = values?.[fieldKey(field)] ?? values?.[previousDecorationKeys[field.dataset.setting]];
     if (typeof value === typeof field[property]) field[property] = value;
   }
   if (['image', 'font', 'both'].includes(layout)) manualLayoutMode = layout;
@@ -303,6 +327,16 @@ function readNumber(name) {
     : Number(field.defaultValue);
 }
 
+function readDecorations() {
+  return decorationControls.filter(({ toggle }) => toggle.checked)
+    .map(({ toggle, style, color, 'color-mode': colorMode, thickness }) => ({
+      kind: toggle.value,
+      style: style.value,
+      color: colorMode.value === 'foreground' ? null : color.value,
+      thickness: readNumber(thickness.name),
+    }));
+}
+
 function readEffect(name) {
   if (!fields[name + 'Enabled'].checked) return undefined;
   return {
@@ -340,6 +374,7 @@ function readDesign(preset) {
   }
   return {
     text: fields.text.value,
+    decorations: readDecorations(),
     align: fields.align.value,
     textOffsetX: readNumber('textOffsetX'),
     textOffsetY: readNumber('textOffsetY'),
@@ -545,8 +580,15 @@ function refreshPaddingControls() {
   }
 }
 
+function refreshDecorationControls({ toggle, options, customColor, color, 'color-mode': colorMode, hex }) {
+  options.hidden = options.disabled = !toggle.checked;
+  customColor.hidden = customColor.disabled = colorMode.value === 'foreground';
+  hex.value = color.value.toUpperCase();
+}
+
 function refreshEditor() {
   textEffects.forEach(refreshEffectControls);
+  decorationControls.forEach(refreshDecorationControls);
   refreshLayoutControls();
   refreshPaddingControls();
   refreshSource();
@@ -585,6 +627,16 @@ for (const slider of form.querySelectorAll('[data-target]')) {
   });
 }
 
+for (const controls of decorationControls) {
+  const { toggle, color, 'color-mode': colorMode, hex } = controls;
+  toggle.addEventListener('input', () => refreshDecorationControls(controls));
+  colorMode.addEventListener('input', () => refreshDecorationControls(controls));
+  color.addEventListener('input', () => { hex.value = color.value.toUpperCase(); });
+  hex.addEventListener('input', () => {
+    if (hex.validity.valid) color.value = hex.value;
+  });
+}
+
 form.addEventListener('input', (event) => {
   const field = event.target;
   if (field.name === 'layoutMode' || field.name === 'format') refreshLayoutControls();
@@ -593,7 +645,7 @@ form.addEventListener('input', (event) => {
     cancelFontLoad();
     refreshSource();
   }
-  if (editableFields.includes(field)) {
+  if (editableFields.includes(field) || field.dataset.setting === 'hex') {
     const continuous = field.matches('textarea, input[type="text"], input[type="number"], input[type="range"]');
     recordEdit(continuous ? field : undefined);
   }

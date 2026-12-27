@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=33">
-  <script type="module" src="./app.js?v=30"></script>
+  <link rel="stylesheet" href="./styles.css?v=36">
+  <script type="module" src="./app.js?v=33"></script>
 </head>
 <body>
   <header class="topbar">
@@ -193,6 +193,54 @@
                 <span class="sr-only">両端揃え（伸長）</span>
               </label>
             </div>
+            <details class="advanced-settings">
+              <summary>詳細</summary>
+              <div class="panel-content">
+                <fieldset class="decoration-fields">
+                  <legend>文字装飾</legend>
+                  <div class="decoration-lines">
+                    <div class="decoration-line">
+                      <label class="checkbox-label"><input type="checkbox" id="decoration-underline" name="decorationLine" value="underline">下線</label>
+                    </div>
+                    <div class="decoration-line">
+                      <label class="checkbox-label"><input type="checkbox" id="decoration-overline" name="decorationLine" value="overline">上線</label>
+                    </div>
+                    <div class="decoration-line">
+                      <label class="checkbox-label"><input type="checkbox" id="decoration-line-through" name="decorationLine" value="line-through">取り消し線</label>
+                    </div>
+                  </div>
+                  <template id="decoration-options">
+                    <fieldset class="decoration-options layout-fields" disabled>
+                      <label data-label="style">線種
+                        <select data-setting="style">
+                          <option value="solid">実線</option>
+                          <option value="double">二重線</option>
+                          <option value="dotted">点線</option>
+                          <option value="dashed">破線</option>
+                          <option value="wavy">波線</option>
+                        </select>
+                      </label>
+                      <label data-label="thickness">線の太さ
+                        <span class="unit"><input data-setting="thickness" type="number" min="0.01" max="0.5" step="any" value="0.05" required><span>em</span></span>
+                      </label>
+                      <label data-label="color-mode">線の色
+                        <select data-setting="color-mode">
+                          <option value="foreground" selected>文字色と同じ</option>
+                          <option value="custom">個別に指定</option>
+                        </select>
+                      </label>
+                      <fieldset class="layout-fields paint-field" data-custom-color>
+                        <label data-label="hex">色コード</label>
+                        <div class="color-control">
+                          <input data-setting="color" type="color" value="#000000" aria-label="線の色を選択">
+                          <input data-setting="hex" type="text" value="#000000" pattern="#[0-9a-fA-F]{6}" maxlength="7" required spellcheck="false" autocomplete="off">
+                        </div>
+                      </fieldset>
+                    </fieldset>
+                  </template>
+                </fieldset>
+              </div>
+            </details>
           </div>
         </details>
         <details class="panel" aria-labelledby="colors-title" open>

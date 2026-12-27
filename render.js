@@ -107,6 +107,48 @@ function expandLine(line, targetWidth) {
   return { ...line, ...adjusted, tracking };
 }
 
+function decorationBand(x, y, width, thickness, style) {
+  const half = thickness / 2;
+  const box = (left, center, span) =>
+    `M${coordinate(left)} ${coordinate(center - half)}h${coordinate(span)}v${coordinate(thickness)}h${coordinate(-span)}Z`;
+
+  if (style === 'double') return box(x, y - thickness, width) + box(x, y + thickness, width);
+  if (style === 'wavy') {
+    const segments = 2 * Math.max(1, Math.round(width / (6 * thickness)));
+    const step = width / segments;
+    const edge = (center, start, direction) => {
+      let path = '';
+      for (let i = 0; i < segments; i++) {
+        const controlX = x + (start + direction * (i + 0.5)) * step;
+        const endX = x + (start + direction * (i + 1)) * step;
+        const controlY = center + (i % 2 === 0 ? 1 : -1) * direction * 2 * thickness;
+        path += `Q${coordinate(controlX)} ${coordinate(controlY)} ${coordinate(endX)} ${coordinate(center)}`;
+      }
+      return path;
+    };
+    return `M${coordinate(x)} ${coordinate(y - half)}${edge(y - half, 0, 1)}`
+      + `L${coordinate(x + width)} ${coordinate(y + half)}${edge(y + half, segments, -1)}Z`;
+  }
+  if (style === 'dotted' || style === 'dashed') {
+    const dotted = style === 'dotted';
+    const mark = Math.min(width, (dotted ? 1 : 3) * thickness);
+    const gap = (dotted ? 1 : 2) * thickness;
+    const count = Math.floor((width + gap) / (mark + gap));
+    const step = count > 1 ? (width - mark) / (count - 1) : 0;
+    const start = count > 1 ? x : x + (width - mark) / 2;
+    let path = '';
+    for (let i = 0; i < count; i++) {
+      const left = start + i * step;
+      const radii = `${coordinate(mark / 2)} ${coordinate(half)}`;
+      path += dotted
+        ? `M${coordinate(left)} ${coordinate(y)}a${radii} 0 1 0 ${coordinate(mark)} 0a${radii} 0 1 0 ${coordinate(-mark)} 0Z`
+        : box(left, y, mark);
+    }
+    return path;
+  }
+  return box(x, y, width);
+}
+
 function measurePaintedInk(fontSpec, lines, width, top, height) {
   const size = 320;
   const inset = 32;
@@ -121,7 +163,8 @@ function measurePaintedInk(fontSpec, lines, width, top, height) {
   const scale = span / height;
   ctx.clearRect(0, 0, size, size);
   ctx.save();
-  paintText(ctx, { fontSpec, lines, offsetX: inset, offsetY: inset - top * scale, scaleX, scale }, '#000000', true, 0);
+  paintText(ctx, { fontSpec, lines, offsetX: inset, offsetY: inset - top * scale, scaleX, scale },
+    '#000000', { fill: true, decorationPaint: 'all' });
   ctx.restore();
 
   const { data } = ctx.getImageData(0, 0, size, size);
@@ -148,7 +191,7 @@ function measurePaintedInk(fontSpec, lines, width, top, height) {
 }
 
 export function layoutLogo(design) {
-  const { font, text, style, weight, spacing, lineHeight, align } = design;
+  const { font, text, style, weight, spacing, lineHeight, align, decorations = [] } = design;
   const padding = design.padding ?? { top: 0, bottom: 0, left: 0, right: 0 };
   const fixedFontSize = design.fontSize !== undefined;
   const autoStretch = design.stretch === null;
@@ -203,6 +246,12 @@ export function layoutLogo(design) {
     });
   }
 
+  const bands = decorations.map(decoration => {
+    const thickness = decoration.thickness * fontSize;
+    const extent = thickness * (['double', 'wavy'].includes(decoration.style) ? 1.5 : 0.5);
+    return { ...decoration, thickness, extent };
+  });
+
   let blockWidth = 0;
   let top = Infinity;
   let bottom = -Infinity;
@@ -210,15 +259,30 @@ export function layoutLogo(design) {
   let inkTop = Infinity;
   let inkBottom = -Infinity;
   let widestScale = 1;
-  for (const { ascent, descent, baseline, lineWidth, horizontalScale, hasInk } of lines) {
+  for (const line of lines) {
+    const { ascent, descent, baseline, lineWidth, horizontalScale, hasInk } = line;
     const width = lineWidth * horizontalScale;
     if (!justified || hasInk) blockWidth = Math.max(blockWidth, width);
-    top = Math.min(top, baseline - ascent);
-    bottom = Math.max(bottom, baseline + descent);
+    let lineTop = baseline - ascent;
+    let lineBottom = baseline + descent;
+    line.bands = hasInk ? bands.map(band => {
+      const { kind, extent } = band;
+      const positions = {
+        underline: baseline + Math.max(descent, fontSize * 0.06) + extent,
+        overline: baseline - Math.max(ascent, fontMetrics.actualBoundingBoxAscent) - extent,
+        'line-through': baseline - fontMetrics.actualBoundingBoxAscent * 0.45,
+      };
+      const y = positions[kind];
+      lineTop = Math.min(lineTop, y - extent);
+      lineBottom = Math.max(lineBottom, y + extent);
+      return { ...band, y };
+    }) : [];
+    top = Math.min(top, lineTop);
+    bottom = Math.max(bottom, lineBottom);
     if (hasInk) {
       inkWidth = Math.max(inkWidth, width);
-      inkTop = Math.min(inkTop, baseline - ascent);
-      inkBottom = Math.max(inkBottom, baseline + descent);
+      inkTop = Math.min(inkTop, lineTop);
+      inkBottom = Math.max(inkBottom, lineBottom);
       widestScale = Math.max(widestScale, horizontalScale);
     }
   }
@@ -228,13 +292,19 @@ export function layoutLogo(design) {
   const useInkBounds = fixedFontSize || autoStretch;
   if (useInkBounds) blockWidth = inkWidth;
   const alignment = align === 'left' ? 0 : align === 'right' ? 1 : 0.5;
-  const positionedLines = lines.map(({ content, baseline, left, lineWidth, horizontalScale, tracking }) => ({
-    content,
-    x: alignment * (blockWidth / horizontalScale - lineWidth) - left,
-    y: baseline,
-    horizontalScale,
-    letterSpacing: `${tracking}px`,
-  }));
+  const positionedLines = lines.map(({ content, baseline, left, lineWidth, horizontalScale, tracking, bands }) => {
+    const inkX = alignment * (blockWidth / horizontalScale - lineWidth);
+    return {
+      content,
+      x: inkX - left,
+      y: baseline,
+      horizontalScale,
+      letterSpacing: `${tracking}px`,
+      decorations: bands.map(({ kind, color, style, thickness, y }) => ({
+        kind, color, path: decorationBand(inkX, y, lineWidth, thickness, style),
+      })),
+    };
+  });
   let blockLeft = 0;
   let blockTop = useInkBounds && hasInk ? inkTop : top;
   let blockHeight = useInkBounds ? inkHeight : bottom - top;
@@ -407,7 +477,13 @@ function effectBounds(geometry, effect) {
   return { left: centerX - width, right: centerX + width, top: centerY - height, bottom: centerY + height };
 }
 
-function paintText(ctx, geometry, color, fill, strokeWidth, gradientBounds) {
+function paintDecoration(ctx, decorationPath, fill, strokeWidth) {
+  const path = new Path2D(decorationPath);
+  if (strokeWidth) ctx.stroke(path);
+  if (fill) ctx.fill(path);
+}
+
+function paintText(ctx, geometry, color, { fill, strokeWidth = 0, gradientBounds, decorationPaint }) {
   const { fontSpec, offsetX, offsetY, scaleX, scale, lines } = geometry;
   ctx.translate(offsetX, offsetY);
   ctx.scale(scaleX, scale);
@@ -421,7 +497,7 @@ function paintText(ctx, geometry, color, fill, strokeWidth, gradientBounds) {
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   ctx.direction = 'ltr';
-  for (const { content, x, y, horizontalScale, letterSpacing } of lines) {
+  for (const { content, x, y, horizontalScale, letterSpacing, decorations } of lines) {
     const scaled = horizontalScale !== 1;
     if (scaled) {
       ctx.save();
@@ -434,6 +510,11 @@ function paintText(ctx, geometry, color, fill, strokeWidth, gradientBounds) {
     ctx.letterSpacing = letterSpacing;
     if (strokeWidth) ctx.strokeText(content, x, y);
     if (fill) ctx.fillText(content, x, y);
+    if (decorationPaint) {
+      for (const { path, color } of decorations) {
+        if (decorationPaint === 'all' || color === null) paintDecoration(ctx, path, fill, strokeWidth);
+      }
+    }
     if (scaled) ctx.restore();
   }
 }
@@ -471,7 +552,7 @@ function maskImagePaint(mask, paint, bounds, transform) {
   return imagePaintCanvas;
 }
 
-function drawEffect(ctx, geometry, effect, ratioX, ratioY) {
+function drawEffect(ctx, geometry, effect, ratioX, ratioY, decorationPaint = 'all') {
   const { canvas } = ctx;
   const bounds = effectBounds(geometry, effect);
   const { paint } = effect;
@@ -505,7 +586,11 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY) {
     layer.transform(a, b, c, d, e, f);
   }
   layer.translate(effect.offsetX, effect.offsetY);
-  paintText(layer, geometry, solid?.hex ?? '#ffffff', effect.fill, 2 * effect.size);
+  paintText(layer, geometry, solid?.hex ?? '#ffffff', {
+    fill: effect.fill,
+    strokeWidth: 2 * effect.size,
+    decorationPaint,
+  });
 
   const mask = blurPaintMask ? blurMask(effectCanvas, blur * Math.sqrt(sampleX * sampleY)) : layer;
   let colored = mask.canvas;
@@ -554,7 +639,9 @@ function foregroundMask(paint) {
 export function drawLogo(canvas, design, geometry) {
   const ctx = canvas.getContext('2d');
   const { width, height, projection } = geometry;
-  const { foreground, background } = design;
+  const { foreground, background, decorations = [] } = design;
+  const linkedDecoration = decorations.some(({ color }) => color === null);
+  const decorationPaint = linkedDecoration ? 'linked' : null;
   const ratioX = canvas.width / width;
   const ratioY = canvas.height / height;
 
@@ -564,19 +651,42 @@ export function drawLogo(canvas, design, geometry) {
   const artboard = { left: 0, top: 0, right: width, bottom: height };
   fillSurface(ctx, background, artboard);
   for (const effect of geometry.effects) drawEffect(ctx, geometry, effect, ratioX, ratioY);
-  if (usesTextMask(foreground)) {
+  if (projection) {
+    const { a, b, c, d, e, f } = projection;
+    ctx.transform(a, b, c, d, e, f);
+  }
+  if (usesTextMask(foreground) || (linkedDecoration && foreground.kind === 'solid' && foreground.alpha < 1)) {
     if (geometry.inkBounds && visiblePaint(foreground)) {
-      drawEffect(ctx, geometry, foregroundMask(foreground), ratioX, ratioY);
+      drawEffect(ctx, geometry, foregroundMask(foreground), ratioX, ratioY, decorationPaint);
     }
   } else {
-    if (projection) {
-      const { a, b, c, d, e, f } = projection;
-      ctx.transform(a, b, c, d, e, f);
-    }
+    ctx.save();
     const isGradient = foreground.kind === 'gradient';
     ctx.globalAlpha = foreground.alpha ?? 1;
-    paintText(ctx, geometry, isGradient ? foreground : foreground.hex, true, 0,
-      isGradient ? geometry.inkBounds ?? artboard : null);
+    paintText(ctx, geometry, isGradient ? foreground : foreground.hex, {
+      fill: true,
+      gradientBounds: isGradient ? geometry.inkBounds ?? artboard : null,
+      decorationPaint,
+    });
+    ctx.restore();
+  }
+  const customDecorations = decorations.filter(({ color }) => color !== null);
+  if (customDecorations.length) {
+    const { offsetX, offsetY, scaleX, scale, lines } = geometry;
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(scaleX, scale);
+    ctx.globalAlpha = 1;
+    for (const { kind, color } of customDecorations) {
+      ctx.fillStyle = color;
+      for (const { decorations, horizontalScale } of lines) {
+        const band = decorations.find(band => band.kind === kind);
+        if (!band) continue;
+        ctx.save();
+        ctx.scale(horizontalScale, 1);
+        paintDecoration(ctx, band.path, true, 0);
+        ctx.restore();
+      }
+    }
   }
   ctx.restore();
 }
@@ -608,7 +718,7 @@ function svgRegion({ left, top, right, bottom }) {
 }
 
 export function createLogoSvg(design, geometry) {
-  const { foreground, background, font, style, weight } = design;
+  const { foreground, background, font, style, weight, decorations = [] } = design;
   const { width, height, fontSize, letterSpacing, offsetX, offsetY, scaleX, scale, lines, effects, projection } = geometry;
   const fontCss = font.css ? `  <style>${escapeXml(font.css)}</style>\n` : '';
   const projectedTransform = projection
@@ -655,23 +765,37 @@ export function createLogoSvg(design, geometry) {
   }
 
   const backgroundLayer = svgSurface(background, 'paint-background', artboard);
-  const foregroundFill = usesTextMask(foreground) ? '' : svgFill(foreground, 'paint-foreground',
+  const linkedDecoration = decorations.some(({ color }) => color === null);
+  const sharedOpacity = linkedDecoration && foreground.kind === 'solid' ? foreground.alpha : 1;
+  const foregroundPaint = sharedOpacity < 1 ? { ...foreground, alpha: 1 } : foreground;
+  const foregroundFill = usesTextMask(foreground) ? '' : svgFill(foregroundPaint, 'paint-foreground',
     () => textGradientLine(geometry, textBounds, foreground.angle));
   const scaledGradient = foreground.kind === 'gradient' && lines.some(line => line.horizontalScale !== 1);
+  const decorationPaths = new Map(decorations.map(({ kind }) => [kind, []]));
   const textLines = lines
     .filter(({ content }) => content)
-    .map(({ content, x, y, horizontalScale, letterSpacing: lineSpacing }, index) => {
+    .map(({ content, x, y, horizontalScale, letterSpacing: lineSpacing, decorations }, index) => {
       const spacing = lineSpacing === letterSpacing ? '' : ` letter-spacing="${lineSpacing}"`;
       const transform = horizontalScale === 1 ? '' : ` transform="scale(${coordinate(horizontalScale)} 1)"`;
       let fill = '';
       if (scaledGradient && horizontalScale !== 1) {
         const id = `paint-line-${index}`;
         definitions.push(`    <linearGradient id="${id}" href="#paint-foreground" gradientTransform="scale(${coordinate(1 / horizontalScale)} 1)"/>\n`);
-        fill = `; fill: var(--line-paint, url(#${id}))`;
+        fill = `fill: var(--line-paint, url(#${id}))`;
       }
-      return `    <text xml:space="preserve" style="white-space: pre${fill}" x="${coordinate(x)}" y="${coordinate(y)}"${spacing}${transform}>${escapeXml(content)}</text>`;
+      for (const { kind, color, path } of decorations) {
+        const paint = color === null && fill ? ` style="${fill}"` : '';
+        decorationPaths.get(kind).push(`      <path d="${path}"${transform}${paint}/>`);
+      }
+      const textStyle = fill ? `white-space: pre; ${fill}` : 'white-space: pre';
+      return `    <text xml:space="preserve" style="${textStyle}" x="${coordinate(x)}" y="${coordinate(y)}"${spacing}${transform}>${escapeXml(content)}</text>`;
     })
     .join('\n');
+  const drawnDecorations = decorations.filter(({ kind }) => decorationPaths.get(kind).length);
+  for (const { kind } of drawnDecorations) {
+    definitions.push(`    <g id="logo-decoration-${kind}">\n${decorationPaths.get(kind).join('\n')}\n    </g>\n`);
+  }
+  const decorationShape = (kind, placement, paint) => `<use href="#logo-decoration-${kind}" ${placement} ${paint}/>`;
   const filters = effects.map((effect, index) => {
     if (!effect.blur) return '';
     const halo = Math.ceil(3 * effect.blur) + 2;
@@ -690,7 +814,10 @@ export function createLogoSvg(design, geometry) {
       : '';
     const fillColor = effect.fill ? color : 'none';
     const paintOverride = scaledGradient ? ` style="--line-paint:${fillColor}"` : '';
-    const shape = `<use href="#logo-text" transform="${projectedTransform}${offset} ${transform}" fill="${fillColor}"${stroke}${paintOverride}/>`;
+    const placement = `transform="${projectedTransform}${offset} ${transform}"`;
+    const textShape = `<use href="#logo-text" ${placement} fill="${fillColor}"${stroke}${paintOverride}/>`;
+    const shape = textShape + drawnDecorations.map(({ kind }) =>
+      decorationShape(kind, placement, `fill="${fillColor}"${stroke}${paintOverride}`)).join('');
     if (solid) {
       return `  <g opacity="${solid.alpha}"${filter}>
     ${shape}
@@ -707,14 +834,23 @@ export function createLogoSvg(design, geometry) {
 `;
   }).join('');
 
-  const textShape = `<use href="#logo-text" transform="${projectedTransform}${transform}"`;
+  const placement = `transform="${projectedTransform}${transform}"`;
+  const textShape = `<use href="#logo-text" ${placement}`;
+  const linkedDecorations = drawnDecorations.filter(({ color }) => color === null);
   let foregroundLayer = `${textShape} ${foregroundFill}/>`;
+  if (linkedDecorations.length) {
+    foregroundLayer += linkedDecorations.map(({ kind }) => `\n  ${decorationShape(kind, placement, foregroundFill)}`).join('');
+    if (sharedOpacity < 1) foregroundLayer = `<g opacity="${sharedOpacity}">${foregroundLayer}</g>`;
+  }
   if (usesTextMask(foreground)) {
+    const decorationMask = linkedDecorations.map(({ kind }) => decorationShape(kind, placement, 'fill="#ffffff"')).join('');
     foregroundLayer = geometry.inkBounds && visiblePaint(foreground)
-      ? svgMaskedPaint(foreground, 'foreground', `${textShape} fill="#ffffff"/>`,
+      ? svgMaskedPaint(foreground, 'foreground', `${textShape} fill="#ffffff"/>${decorationMask}`,
         effectBounds(geometry, foregroundMask(foreground)), artboard)
       : '';
   }
+  const decorationLayer = drawnDecorations.filter(({ color }) => color !== null)
+    .map(({ kind, color }) => `  ${decorationShape(kind, placement, `fill="${escapeXml(color)}"`)}\n`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
 ${fontCss}  <defs>
 ${filters}${definitions.join('')}
@@ -724,6 +860,6 @@ ${textLines}
   </defs>
   ${backgroundLayer}
 ${effectLayers}  ${foregroundLayer}
-</svg>
+${decorationLayer}</svg>
 `;
 }
