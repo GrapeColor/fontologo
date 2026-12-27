@@ -15,7 +15,7 @@
   --canvas-dot: #d6d2c6;
   --checker-dark: #dedbd1;
   --checker-light: #fffdf8;
-  --focus: #a94709;
+  --drop-indicator: #a94709;
   --error: #9c3324;
   --shadow: #40382624;
   --modal-backdrop: #181b1390;
@@ -40,7 +40,7 @@
   --canvas-dot: #3c3c3c;
   --checker-dark: #595959;
   --checker-light: #6b6b6b;
-  --focus: var(--accent);
+  --drop-indicator: var(--accent);
   --error: #ffa99a;
   --shadow: #0006;
   --modal-backdrop: #0009;
@@ -52,7 +52,7 @@ h1, h2, h3, p, output { margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: wait; opacity: .65; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 [hidden] { display: none !important; }
 
 #tooltip {
@@ -181,15 +181,16 @@ button:disabled { cursor: wait; opacity: .65; }
   content: "";
   position: absolute;
   left: 50%;
+  translate: -50%;
 }
-.download-icon::before { top: -4px; height: 8px; border-left: 1.5px solid; }
+.download-icon::before { top: -4px; height: 9px; border-left: 1.5px solid; }
 .download-icon::after {
   top: -1px;
   width: 5px;
   height: 5px;
   border: solid;
   border-width: 0 1.5px 1.5px 0;
-  transform: translateX(-40%) rotate(45deg);
+  rotate: 45deg;
 }
 
 .workspace {
@@ -519,7 +520,7 @@ button:disabled { cursor: wait; opacity: .65; }
   background: var(--paper);
   box-shadow: 0 1px 2px #27261d0d;
 }
-.segments input:focus-visible + span { outline: 2px solid var(--focus); }
+.segments input:focus-visible + span { outline: 2px solid var(--accent); }
 .segments:is(.source, .layout-mode) label, .segments:is(.source, .layout-mode) span { flex: 1; }
 .segments.layout-mode span { display: grid; place-items: center; padding-inline: 4px; }
 .layout-mode label:has(input:disabled) { cursor: default; }
@@ -735,8 +736,8 @@ input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
 }
 .paint-stop legend { padding-inline: 4px; color: var(--muted); }
 .paint-stop.is-dragging { opacity: .55; }
-.paint-stop[data-drop="before"] { box-shadow: 0 -3px var(--focus); }
-.paint-stop[data-drop="after"] { box-shadow: 0 3px var(--focus); }
+.paint-stop[data-drop="before"] { box-shadow: 0 -3px var(--drop-indicator); }
+.paint-stop[data-drop="after"] { box-shadow: 0 3px var(--drop-indicator); }
 .paint-stop-fields {
   display: grid;
   grid-template-columns: minmax(112px, 1fr) 72px 72px auto;
