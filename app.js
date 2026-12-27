@@ -361,8 +361,10 @@ function moveHistory(offset) {
 function readNumber(name) {
   const field = fields[name];
   const number = field.valueAsNumber;
+  const min = field.min === '' ? -Infinity : Number(field.min);
+  const max = field.max === '' ? Infinity : Number(field.max);
   return Number.isFinite(number)
-    ? Math.min(Number(field.max), Math.max(Number(field.min), number))
+    ? Math.min(max, Math.max(min, number))
     : Number(field.defaultValue);
 }
 
