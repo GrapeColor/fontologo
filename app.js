@@ -1,5 +1,5 @@
 import { loadLogoFont, releaseLogoFont } from './fonts.js';
-import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=7';
+import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=10';
 import { createPaintEditor } from './paint-editor.js?v=5';
 
 const find = (id) => document.getElementById(id);
@@ -112,6 +112,7 @@ function readPadding(mode) {
 
 function readDesign() {
   const layoutMode = fields.layoutMode.value;
+  const paddingMode = fields.paddingMode.value;
   const shadow = readEffect('shadow');
   if (shadow) {
     shadow.offsetX = readNumber('shadowOffsetX');
@@ -122,6 +123,9 @@ function readDesign() {
     align: fields.align.value,
     textOffsetX: readNumber('textOffsetX'),
     textOffsetY: readNumber('textOffsetY'),
+    rotation: readNumber('rotation'),
+    flipHorizontal: fields.flipHorizontal.checked,
+    flipVertical: fields.flipVertical.checked,
     weight: Number(fields.weight.value),
     style: fields.fontStyle.value,
     fontSize: layoutMode === 'image' ? undefined : readNumber('fontSize'),
@@ -135,7 +139,7 @@ function readDesign() {
     font: fonts.get(fields.source.value) ?? { family: fields.system.value, css: '' },
     width: layoutMode === 'font' ? undefined : Math.round(readNumber('width')),
     height: layoutMode === 'font' ? undefined : Math.round(readNumber('height')),
-    padding: layoutMode === 'both' ? undefined : readPadding(fields.paddingMode.value),
+    padding: layoutMode === 'both' || paddingMode === 'none' ? undefined : readPadding(paddingMode),
   };
 }
 
@@ -283,6 +287,8 @@ function refreshPaddingControls() {
 
 function changePaddingMode() {
   const previousGroup = paddingGroups.find(group => !group.disabled);
+  refreshPaddingControls();
+  if (!previousGroup) return;
   const { top, bottom, left, right } = readPadding(previousGroup.dataset.paddingMode);
   const vertical = (top + bottom) / 2;
   const horizontal = (left + right) / 2;
@@ -293,7 +299,6 @@ function changePaddingMode() {
   fields.paddingBottom.value = bottom;
   fields.paddingLeft.value = left;
   fields.paddingRight.value = right;
-  refreshPaddingControls();
 }
 
 for (const name of textEffects) {
@@ -322,8 +327,9 @@ form.addEventListener('input', (event) => {
 });
 
 form.addEventListener('invalid', (event) => {
-  const panel = event.target.closest('details');
-  if (panel) panel.open = true;
+  for (let panel = event.target.closest('details'); panel; panel = panel.parentElement.closest('details')) {
+    panel.open = true;
+  }
 }, { capture: true });
 
 function zoomText() {

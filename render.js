@@ -6,24 +6,53 @@ const graphemes = typeof Intl.Segmenter === 'function'
   ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
   : null;
 
-function textEffects({ outline, shadow }) {
+function textEffects({ outline, shadow, flipHorizontal, flipVertical }) {
   const effects = [];
   if (shadow?.paint.stops.some(stop => stop.alpha > 0)) effects.push({ ...shadow, fill: true });
   if (outline?.size > 0 && outline.paint.stops.some(stop => stop.alpha > 0)) {
     effects.push({ ...outline, fill: false, offsetX: 0, offsetY: 0 });
   }
+  if (flipHorizontal || flipVertical) {
+    for (const effect of effects) {
+      const angle = flipVertical ? 180 - effect.paint.angle : effect.paint.angle;
+      effect.paint = { ...effect.paint, angle: flipHorizontal ? -angle : angle };
+    }
+  }
   return effects;
 }
 
-function effectMargins(effects, stretch) {
+function textTransform({ rotation: angle = 0, flipHorizontal, flipVertical }) {
+  if (angle === 0 && !flipHorizontal && !flipVertical) return undefined;
+  const radians = angle * Math.PI / 180;
+  const sin = angle % 180 === 0 ? 0 : Math.sin(radians);
+  const cos = Math.abs(angle % 180) === 90 ? 0 : Math.cos(radians);
+  const x = flipHorizontal ? -1 : 1;
+  const y = flipVertical ? -1 : 1;
+  return { a: x * cos, b: y * sin, c: -x * sin, d: y * cos };
+}
+
+function projectedSize(width, height, transform) {
+  if (!transform) return { width, height };
+  const { a, b, c, d } = transform;
+  return {
+    width: Math.abs(a) * width + Math.abs(c) * height,
+    height: Math.abs(b) * width + Math.abs(d) * height,
+  };
+}
+
+function effectMargins(effects, stretch, transform) {
   const margins = { left: 0, right: 0, top: 0, bottom: 0 };
   for (const effect of effects) {
-    const horizontal = effect.size * stretch + 3 * effect.blur;
-    const vertical = effect.size + 3 * effect.blur;
-    margins.left = Math.max(margins.left, horizontal - effect.offsetX);
-    margins.right = Math.max(margins.right, horizontal + effect.offsetX);
-    margins.top = Math.max(margins.top, vertical - effect.offsetY);
-    margins.bottom = Math.max(margins.bottom, vertical + effect.offsetY);
+    const { offsetX, offsetY, size, blur } = effect;
+    const extent = projectedSize(size * stretch, size, transform);
+    const horizontal = extent.width + 3 * blur;
+    const vertical = extent.height + 3 * blur;
+    const x = transform ? transform.a * offsetX + transform.c * offsetY : offsetX;
+    const y = transform ? transform.b * offsetX + transform.d * offsetY : offsetY;
+    margins.left = Math.max(margins.left, horizontal - x);
+    margins.right = Math.max(margins.right, horizontal + x);
+    margins.top = Math.max(margins.top, vertical - y);
+    margins.bottom = Math.max(margins.bottom, vertical + y);
   }
   return margins;
 }
@@ -142,27 +171,38 @@ export function layoutLogo(design) {
   }
 
   const hasInk = inkWidth > 0;
+  const transform = textTransform(design);
   const effects = hasInk ? textEffects(design) : [];
   const effectStretch = stretch * widestScale;
-  const margins = effectMargins(effects, effectStretch);
+  const margins = effectMargins(effects, effectStretch, transform);
   const extraWidth = padding.left + padding.right + margins.left + margins.right;
   const extraHeight = padding.top + padding.bottom + margins.top + margins.bottom;
   const inkHeight = hasInk ? inkBottom - inkTop : 0;
   if (fixedFontSize) blockWidth = inkWidth;
   const blockTop = fixedFontSize && hasInk ? inkTop : top;
   const blockHeight = fixedFontSize ? inkHeight : bottom - top;
-  const width = design.width ?? Math.max(1, Math.ceil(blockWidth * stretch + extraWidth));
-  const height = design.height ?? Math.max(1, Math.ceil(blockHeight + extraHeight));
+  const projected = projectedSize(blockWidth * stretch, blockHeight, transform);
+  const width = design.width ?? Math.max(1, Math.ceil(projected.width + extraWidth));
+  const height = design.height ?? Math.max(1, Math.ceil(projected.height + extraHeight));
   const scale = fixedFontSize ? 1 : Math.min(
-    Math.max(1, width - extraWidth) / Math.max(1, blockWidth * stretch),
-    Math.max(1, height - extraHeight) / Math.max(1, blockHeight),
+    Math.max(1, width - extraWidth) / Math.max(1, projected.width),
+    Math.max(1, height - extraHeight) / Math.max(1, projected.height),
   );
   const scaleX = scale * stretch;
   const alignment = align === 'left' ? 0 : align === 'right' ? 1 : 0.5;
-  const offsetX = padding.left + margins.left
-    + alignment * (width - extraWidth - blockWidth * scaleX) + design.textOffsetX;
-  const offsetY = (height - blockHeight * scale - extraHeight) / 2
-    + padding.top + margins.top - blockTop * scale + design.textOffsetY;
+  const scaledWidth = transform ? projected.width * scale : blockWidth * scaleX;
+  const scaledHeight = projected.height * scale;
+  const placedLeft = padding.left + margins.left
+    + alignment * (width - extraWidth - scaledWidth) + design.textOffsetX;
+  const placedTop = (height - scaledHeight - extraHeight) / 2
+    + padding.top + margins.top + design.textOffsetY;
+  const offsetX = transform ? 0 : placedLeft;
+  const offsetY = (transform ? 0 : placedTop) - blockTop * scale;
+  const projection = transform && {
+    ...transform,
+    e: placedLeft + (scaledWidth - transform.a * blockWidth * scaleX - transform.c * blockHeight * scale) / 2,
+    f: placedTop + (scaledHeight - transform.b * blockWidth * scaleX - transform.d * blockHeight * scale) / 2,
+  };
 
   return {
     width,
@@ -174,6 +214,7 @@ export function layoutLogo(design) {
     offsetY,
     scaleX,
     scale,
+    projection,
     effects,
     effectStretch,
     inkBounds: hasInk ? {
@@ -238,14 +279,23 @@ function canvasGradient(ctx, paint, line) {
 }
 
 function effectBounds(geometry, effect) {
-  const { inkBounds, effectStretch } = geometry;
+  const { inkBounds, effectStretch, projection } = geometry;
   const horizontal = effect.size * effectStretch;
-  return {
+  const bounds = {
     left: inkBounds.left + effect.offsetX - horizontal,
     right: inkBounds.right + effect.offsetX + horizontal,
     top: inkBounds.top + effect.offsetY - effect.size,
     bottom: inkBounds.bottom + effect.offsetY + effect.size,
   };
+  if (!projection) return bounds;
+
+  const { a, b, c, d, e, f } = projection;
+  const x = (bounds.left + bounds.right) / 2;
+  const y = (bounds.top + bounds.bottom) / 2;
+  const centerX = a * x + c * y + e;
+  const centerY = b * x + d * y + f;
+  const { width, height } = projectedSize(bounds.right - x, bounds.bottom - y, projection);
+  return { left: centerX - width, right: centerX + width, top: centerY - height, bottom: centerY + height };
 }
 
 function paintText(ctx, geometry, color, fill, strokeWidth, gradientBounds) {
@@ -324,6 +374,10 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY) {
   const sampleX = layerWidth / width;
   const sampleY = layerHeight / height;
   layer.setTransform(sampleX * ratioX, 0, 0, sampleY * ratioY, -left * sampleX, -top * sampleY);
+  if (geometry.projection) {
+    const { a, b, c, d, e, f } = geometry.projection;
+    layer.transform(a, b, c, d, e, f);
+  }
   layer.translate(effect.offsetX, effect.offsetY);
   paintText(layer, geometry, solid?.hex ?? '#ffffff', effect.fill, 2 * effect.size);
 
@@ -358,7 +412,7 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY) {
 
 export function drawLogo(canvas, design, geometry) {
   const ctx = canvas.getContext('2d');
-  const { width, height } = geometry;
+  const { width, height, projection } = geometry;
   const { foreground, background } = design;
   const ratioX = canvas.width / width;
   const ratioY = canvas.height / height;
@@ -372,6 +426,10 @@ export function drawLogo(canvas, design, geometry) {
   ctx.globalAlpha = backgroundSolid?.alpha ?? 1;
   ctx.fillRect(0, 0, width, height);
   for (const effect of geometry.effects) drawEffect(ctx, geometry, effect, ratioX, ratioY);
+  if (projection) {
+    const { a, b, c, d, e, f } = projection;
+    ctx.transform(a, b, c, d, e, f);
+  }
   const foregroundSolid = foreground.stops.length === 1 ? foreground.stops[0] : null;
   ctx.globalAlpha = foregroundSolid?.alpha ?? 1;
   const textBounds = geometry.inkBounds ?? artboard;
@@ -403,8 +461,11 @@ ${stops}
 
 export function createLogoSvg(design, geometry) {
   const { foreground, background, font, style, weight } = design;
-  const { width, height, fontSize, letterSpacing, offsetX, offsetY, scaleX, scale, lines, effects } = geometry;
+  const { width, height, fontSize, letterSpacing, offsetX, offsetY, scaleX, scale, lines, effects, projection } = geometry;
   const fontCss = font.css ? `  <style>${escapeXml(font.css)}</style>\n` : '';
+  const projectedTransform = projection
+    ? `matrix(${projection.a} ${projection.b} ${projection.c} ${projection.d} ${coordinate(projection.e)} ${coordinate(projection.f)}) `
+    : '';
   const transform = `translate(${coordinate(offsetX)} ${coordinate(offsetY)}) scale(${coordinate(scaleX)} ${coordinate(scale)})`;
   const typography = `font-family="${escapeXml(font.family)}" font-style="${style}" font-weight="${weight}" font-size="${fontSize}" letter-spacing="${letterSpacing}"`;
   const artboard = { left: 0, top: 0, right: width, bottom: height };
@@ -454,7 +515,7 @@ export function createLogoSvg(design, geometry) {
       : '';
     const fillColor = effect.fill ? color : 'none';
     const paintOverride = scaledGradient ? ` style="--line-paint:${fillColor}"` : '';
-    const shape = `<use href="#logo-text" transform="${offset} ${transform}" fill="${fillColor}"${stroke}${paintOverride}/>`;
+    const shape = `<use href="#logo-text" transform="${projectedTransform}${offset} ${transform}" fill="${fillColor}"${stroke}${paintOverride}/>`;
     if (solid) {
       return `  <g opacity="${solid.alpha}"${filter}>
     ${shape}
@@ -477,7 +538,7 @@ export function createLogoSvg(design, geometry) {
   const defs = filters || definitions.length ? `  <defs>\n${filters}${definitions.join('')}  </defs>\n` : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
 ${fontCss}${defs}  <rect width="${width}" height="${height}" ${backgroundFill}/>
-${effectLayers}  <g transform="${transform}" ${foregroundFill}>
+${effectLayers}  <g transform="${projectedTransform}${transform}" ${foregroundFill}>
     <g id="logo-text" ${typography}>
 ${textLines}
     </g>

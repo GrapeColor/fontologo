@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=15">
-  <script type="module" src="./app.js?v=13"></script>
+  <link rel="stylesheet" href="./styles.css?v=19">
+  <script type="module" src="./app.js?v=18"></script>
 </head>
 <body>
   <header class="topbar">
@@ -129,10 +129,12 @@
               </label>
             </fieldset>
             <div class="pair" id="auto-image-size" hidden>
-              <label for="layout-width">幅（自動）
+              <label for="layout-width">
+                <span>幅 <span class="auto-size-label">自動</span></span>
                 <span class="unit"><input id="layout-width" type="text" readonly><span>px</span></span>
               </label>
-              <label for="layout-height">高さ（自動）
+              <label for="layout-height">
+                <span>高さ <span class="auto-size-label">自動</span></span>
                 <span class="unit"><input id="layout-height" type="text" readonly><span>px</span></span>
               </label>
             </div>
@@ -144,7 +146,7 @@
               </div>
             </div>
             <div class="split" id="auto-font-size">
-              <label for="layout-font-size">文字サイズ（自動）</label>
+              <label for="layout-font-size">文字サイズ <span class="auto-size-label">自動</span></label>
               <div class="unit layout-size">
                 <input id="layout-font-size" type="text" readonly>
                 <span>px</span>
@@ -154,6 +156,7 @@
               <div class="split">
                 <span id="padding-title">余白</span>
                 <div class="segments" role="radiogroup" aria-labelledby="padding-title">
+                  <label><input type="radio" name="paddingMode" value="none"><span>なし</span></label>
                   <label><input type="radio" name="paddingMode" value="all" checked><span>全方向</span></label>
                   <label><input type="radio" name="paddingMode" value="axes"><span>横縦</span></label>
                   <label><input type="radio" name="paddingMode" value="sides"><span>左右上下</span></label>
@@ -187,14 +190,28 @@
                 </label>
               </fieldset>
             </fieldset>
-            <div class="pair">
-              <label for="text-offset-x">横オフセット
-                <span class="unit"><input id="text-offset-x" name="textOffsetX" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
-              </label>
-              <label for="text-offset-y">縦オフセット
-                <span class="unit"><input id="text-offset-y" name="textOffsetY" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
-              </label>
-            </div>
+            <details class="advanced-settings">
+              <summary>詳細</summary>
+              <div class="panel-content">
+                <div class="pair">
+                  <label for="text-offset-x">横オフセット
+                    <span class="unit"><input id="text-offset-x" name="textOffsetX" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
+                  </label>
+                  <label for="text-offset-y">縦オフセット
+                    <span class="unit"><input id="text-offset-y" name="textOffsetY" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
+                  </label>
+                </div>
+                <div class="metric">
+                  <label for="rotation">傾き</label>
+                  <input type="range" min="-180" max="180" step="1" value="0" data-target="rotation" aria-label="傾きの角度">
+                  <span class="unit"><input id="rotation" name="rotation" type="number" min="-180" max="180" step="any" value="0" required><span>°</span></span>
+                </div>
+                <div class="pair">
+                  <label class="checkbox-label"><input type="checkbox" name="flipHorizontal">左右反転</label>
+                  <label class="checkbox-label"><input type="checkbox" name="flipVertical">上下反転</label>
+                </div>
+              </div>
+            </details>
           </div>
         </details>
         <details class="panel" aria-labelledby="colors-title" open>
@@ -242,11 +259,17 @@
             </div>
             <p id="font-status" class="field-status" role="status"></p>
             <div class="pair">
-              <label for="weight">ウェイト
+              <label for="weight">太さ
                 <select id="weight" name="weight">
-                  <option value="100">100</option><option value="200">200</option><option value="300">300</option>
-                  <option value="400">400</option><option value="500">500</option><option value="600">600</option>
-                  <option value="700" selected>700</option><option value="800">800</option><option value="900">900</option>
+                  <option value="100">Thin</option>
+                  <option value="200">Extra-light</option>
+                  <option value="300">Light</option>
+                  <option value="400">Regular</option>
+                  <option value="500">Medium</option>
+                  <option value="600">Semi-bold</option>
+                  <option value="700" selected>Bold</option>
+                  <option value="800">Extra-bold</option>
+                  <option value="900">Black</option>
                 </select>
               </label>
               <div class="style-control">
@@ -265,23 +288,28 @@
                 </div>
               </div>
             </div>
-            <div class="metrics">
-              <div class="metric">
-                <label for="spacing">文字間</label>
-                <input type="range" data-target="spacing" min="-0.2" max="0.5" step="0.01" value="0" aria-label="文字間のスライダー">
-                <div class="unit"><input id="spacing" name="spacing" type="number" min="-0.2" max="0.5" step="0.01" value="0" required><span>em</span></div>
+            <details class="advanced-settings">
+              <summary>詳細</summary>
+              <div class="panel-content">
+                <div class="metrics">
+                  <div class="metric">
+                    <label for="spacing">文字間</label>
+                    <input type="range" data-target="spacing" min="-0.2" max="0.5" step="0.01" value="0" aria-label="文字間のスライダー">
+                    <div class="unit"><input id="spacing" name="spacing" type="number" min="-0.2" max="0.5" step="0.01" value="0" required><span>em</span></div>
+                  </div>
+                  <div class="metric">
+                    <label for="line-height">行間</label>
+                    <input type="range" data-target="line-height" min="0.5" max="3" step="0.01" value="0.95" aria-label="行間のスライダー">
+                    <div class="unit"><input id="line-height" name="lineHeight" type="number" min="0.5" max="3" step="0.01" value="0.95" required><span>em</span></div>
+                  </div>
+                  <div class="metric">
+                    <label for="stretch">横・縦比</label>
+                    <input type="range" data-target="stretch" min="25" max="300" step="1" value="100" aria-label="横・縦比のスライダー">
+                    <div class="unit"><input id="stretch" name="stretch" type="number" min="25" max="300" step="1" value="100" required><span>%</span></div>
+                  </div>
+                </div>
               </div>
-              <div class="metric">
-                <label for="line-height">行間</label>
-                <input type="range" data-target="line-height" min="0.5" max="3" step="0.01" value="0.95" aria-label="行間のスライダー">
-                <div class="unit"><input id="line-height" name="lineHeight" type="number" min="0.5" max="3" step="0.01" value="0.95" required><span>em</span></div>
-              </div>
-              <div class="metric">
-                <label for="stretch">横・縦比</label>
-                <input type="range" data-target="stretch" min="25" max="300" step="1" value="100" aria-label="横・縦比のスライダー">
-                <div class="unit"><input id="stretch" name="stretch" type="number" min="25" max="300" step="1" value="100" required><span>%</span></div>
-              </div>
-            </div>
+            </details>
           </div>
         </details>
         <details class="panel" aria-labelledby="outline-title" open>
