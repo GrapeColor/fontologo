@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=26">
-  <script type="module" src="./app.js?v=24"></script>
+  <link rel="stylesheet" href="./styles.css?v=28">
+  <script type="module" src="./app.js?v=26"></script>
 </head>
 <body>
   <header class="topbar">
@@ -370,27 +370,97 @@
         <div class="paint-preview" aria-hidden="true"><span></span></div>
       </header>
       <div class="paint-body">
-        <div class="paint-presets" role="group" aria-label="プリセット">
-          <button type="button" class="ghost" data-preset="solid">単色</button>
-          <button type="button" class="ghost" data-preset="transparent">
-            <span class="paint-swatch" aria-hidden="true"></span>透明
-          </button>
-          <button type="button" class="ghost" data-preset="pair">
-            <span class="paint-swatch" aria-hidden="true"><span></span></span>2色
-          </button>
-          <button type="button" class="ghost" data-preset="rainbow">
-            <span class="paint-swatch" aria-hidden="true"><span></span></span>虹色
-          </button>
+        <div class="segments paint-kinds" role="radiogroup" aria-label="塗りの種類">
+          <label><input type="radio" name="kind" value="solid" checked><span>単色</span></label>
+          <label><input type="radio" name="kind" value="gradient"><span>グラデーション</span></label>
+          <label><input type="radio" name="kind" value="pattern"><span>模様</span></label>
+          <label><input type="radio" name="kind" value="image"><span>画像</span></label>
         </div>
-        <div class="paint-direction">
-          <label for="paint-angle">グラデーションの方向</label>
-          <input type="range" id="paint-angle-slider" aria-label="グラデーションの方向のスライダー" min="0" max="360" step="1" value="180">
-          <div class="unit"><input type="number" id="paint-angle" min="0" max="360" step="any" value="180" required><span>°</span></div>
-        </div>
-        <div class="paint-stop-heading">
-          <button type="button" class="ghost" id="paint-add">色を追加</button>
-        </div>
-        <div id="paint-stops"></div>
+        <fieldset class="paint-options" data-kind="solid">
+          <div class="pair">
+            <div class="paint-field">
+              <span>色</span>
+              <div class="color-control">
+                <input type="color" id="solid-picker" aria-label="色を選択">
+                <input type="text" id="solid-hex" aria-label="色の16進数" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required>
+              </div>
+            </div>
+            <label>不透明度
+              <span class="unit"><input type="number" id="solid-alpha" min="0" max="100" step="any" value="100" required><span>%</span></span>
+            </label>
+          </div>
+          <div class="paint-presets">
+            <button type="button" class="ghost" id="paint-transparent">
+              <span class="paint-swatch" aria-hidden="true"></span>透明
+            </button>
+          </div>
+        </fieldset>
+        <fieldset class="paint-options" data-kind="gradient" hidden disabled>
+          <div class="paint-presets" role="group" aria-label="プリセット">
+            <button type="button" class="ghost" data-preset="pair">
+              <span class="paint-swatch" aria-hidden="true"><span></span></span>2色
+            </button>
+            <button type="button" class="ghost" data-preset="rainbow">
+              <span class="paint-swatch" aria-hidden="true"><span></span></span>虹色
+            </button>
+          </div>
+          <div class="paint-direction">
+            <label for="paint-angle">グラデーションの方向</label>
+            <input type="range" id="paint-angle-slider" aria-label="グラデーションの方向のスライダー" min="0" max="360" step="1" value="180">
+            <div class="unit"><input type="number" id="paint-angle" min="0" max="360" step="any" value="180" required><span>°</span></div>
+          </div>
+          <div class="paint-stop-heading">
+            <button type="button" class="ghost" id="paint-add">色を追加</button>
+          </div>
+          <div id="paint-stops"></div>
+        </fieldset>
+        <fieldset class="paint-options" data-kind="pattern" hidden disabled>
+          <div class="pair">
+            <label>種類
+              <select id="pattern-type">
+                <option value="stripes">ストライプ</option>
+                <option value="checker">市松</option>
+                <option value="dots">ドット</option>
+              </select>
+            </label>
+            <label>模様のサイズ
+              <span class="unit"><input type="number" id="pattern-size" min="4" max="512" step="1" value="32" required><span>px</span></span>
+            </label>
+          </div>
+          <div class="pair">
+            <label>地の色<input type="color" id="pattern-base"></label>
+            <label>模様の色<input type="color" id="pattern-ink"></label>
+          </div>
+          <label class="paint-field">不透明度
+            <span class="unit"><input type="number" id="pattern-alpha" min="0" max="100" step="any" value="100" required><span>%</span></span>
+          </label>
+        </fieldset>
+        <fieldset class="paint-options" data-kind="image" hidden disabled>
+          <label class="paint-field">画像ファイル<input type="file" id="paint-file" accept="image/*" aria-describedby="paint-file-status"></label>
+          <p class="field-status" id="paint-file-status" role="status" hidden></p>
+          <div class="pair">
+            <label>横位置
+              <span class="unit"><input type="number" id="image-x" min="-100" max="100" step="any" value="0" required><span>%</span></span>
+            </label>
+            <label>縦位置
+              <span class="unit"><input type="number" id="image-y" min="-100" max="100" step="any" value="0" required><span>%</span></span>
+            </label>
+          </div>
+          <div class="pair">
+            <label>拡大率
+              <span class="unit"><input type="number" id="image-zoom" min="10" max="400" step="any" value="100" required><span>%</span></span>
+            </label>
+            <label>画像の不透明度
+              <span class="unit"><input type="number" id="image-alpha" min="0" max="100" step="any" value="100" required><span>%</span></span>
+            </label>
+          </div>
+          <div class="pair">
+            <label>背景色<input type="color" id="image-base" value="#ffffff"></label>
+            <label>背景色の不透明度
+              <span class="unit"><input type="number" id="image-base-alpha" min="0" max="100" step="any" value="0" required><span>%</span></span>
+            </label>
+          </div>
+        </fieldset>
       </div>
       <footer class="paint-actions">
         <button type="button" class="ghost" id="paint-cancel">キャンセル</button>

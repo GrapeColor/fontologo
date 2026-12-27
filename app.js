@@ -1,6 +1,6 @@
 import { loadLogoFont, releaseLogoFont } from './fonts.js';
-import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=11';
-import { createPaintEditor } from './paint-editor.js?v=5';
+import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=13';
+import { createPaintEditor } from './paint-editor.js?v=7';
 
 const find = (id) => document.getElementById(id);
 const form = find('editor');

@@ -1,10 +1,13 @@
+import { patternTile } from './paint.js?v=2';
+
 const presets = {
   pair: ['#3158D4', '#E44B87'],
   rainbow: ['#E73946', '#FF852C', '#FFE05A', '#35AD64', '#28B7E4', '#4C54D6', '#A347C5'],
 };
 
-function presetPaint(colors) {
+function gradientPaint(colors) {
   return {
+    kind: 'gradient',
     angle: 180,
     stops: colors.map((hex, index) => ({
       hex,
@@ -14,12 +17,44 @@ function presetPaint(colors) {
   };
 }
 
-function paintBackground({ angle, stops }) {
+function swatchBackground(paint) {
   const color = ({ hex, alpha }) => hex + Math.round(alpha * 255).toString(16).padStart(2, '0');
-  if (stops.length === 1) return color(stops[0]);
-  const sorted = [...stops].sort((a, b) => a.position - b.position);
-  return 'linear-gradient(' + angle + 'deg, ' +
-    sorted.map(stop => color(stop) + ' ' + (stop.position * 100) + '%').join(', ') + ')';
+  switch (paint.kind) {
+    case 'solid':
+      return color(paint);
+    case 'gradient': {
+      const stops = [...paint.stops].sort((a, b) => a.position - b.position);
+      return `linear-gradient(${paint.angle}deg, ${stops.map(stop => color(stop) + ' ' + (stop.position * 100) + '%').join(', ')})`;
+    }
+    case 'pattern': {
+      const tile = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">${patternTile(paint)}</svg>`;
+      const size = Math.sqrt(8 * paint.size);
+      return `url("data:image/svg+xml,${encodeURIComponent(tile)}") 0 0 / ${size}px ${size}px`;
+    }
+    case 'image':
+      return color(paint.underlay);
+  }
+}
+
+function updateSwatch(swatch, paint) {
+  swatch.style.background = swatchBackground(paint);
+  swatch.style.opacity = paint.kind === 'pattern' ? paint.alpha : 1;
+  const hasImage = paint.kind === 'image' && Boolean(paint.image);
+  swatch.classList.toggle('paint-image-swatch', hasImage);
+  if (!hasImage) {
+    swatch.replaceChildren();
+    return;
+  }
+  const thumbnail = swatch.firstElementChild ?? swatch.appendChild(new Image());
+  if (thumbnail.src !== paint.src) {
+    thumbnail.alt = '';
+    thumbnail.src = paint.src;
+  }
+  const aspect = paint.image.naturalWidth / paint.image.naturalHeight;
+  thumbnail.style.width = `max(${paint.zoom * 100}%, ${paint.zoom * aspect * 100}cqh)`;
+  thumbnail.style.left = (0.5 + paint.x) * 100 + '%';
+  thumbnail.style.top = (0.5 + paint.y) * 100 + '%';
+  thumbnail.style.opacity = paint.alpha;
 }
 
 function readNumber(input) {
@@ -27,72 +62,154 @@ function readNumber(input) {
   return Math.min(Number(input.max), Math.max(Number(input.min), input.valueAsNumber));
 }
 
+function linkColor(picker, hex) {
+  picker.addEventListener('input', () => { hex.value = picker.value.toUpperCase(); });
+  hex.addEventListener('input', () => {
+    if (hex.validity.valid) picker.value = hex.value;
+  });
+}
+
+function readColor(picker, hex) {
+  return (hex.validity.valid ? hex.value : picker.value).toUpperCase();
+}
+
+async function loadImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const source = new Image();
+    source.src = url;
+    await source.decode();
+    const { naturalWidth: width, naturalHeight: height } = source;
+    if (!width || !height) throw new Error('Empty image');
+    const scale = Math.min(1, 16384 / width, 16384 / height, Math.sqrt(32_000_000 / (width * height)));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.floor(width * scale));
+    canvas.height = Math.max(1, Math.floor(height * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+    const src = canvas.toDataURL('image/png');
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    return { name: file.name, src, image };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export function createPaintEditor(onApply) {
-  const dialog = document.getElementById('paint-dialog');
-  const form = document.getElementById('paint-form');
-  const title = document.getElementById('paint-title');
+  const find = id => document.getElementById(id);
+  const dialog = find('paint-dialog');
+  const form = find('paint-form');
+  const title = find('paint-title');
   const preview = dialog.querySelector('.paint-preview span');
-  const angle = document.getElementById('paint-angle');
-  const angleSlider = document.getElementById('paint-angle-slider');
-  const list = document.getElementById('paint-stops');
-  const add = document.getElementById('paint-add');
-  const template = document.getElementById('paint-stop-template');
+  const options = [...form.querySelectorAll('[data-kind]')];
+  const submit = form.querySelector('[type="submit"]');
+  const solidPicker = find('solid-picker');
+  const solidHex = find('solid-hex');
+  const solidAlpha = find('solid-alpha');
+  const angle = find('paint-angle');
+  const angleSlider = find('paint-angle-slider');
+  const list = find('paint-stops');
+  const add = find('paint-add');
+  const template = find('paint-stop-template');
+  const patternType = find('pattern-type');
+  const patternSize = find('pattern-size');
+  const patternBase = find('pattern-base');
+  const patternInk = find('pattern-ink');
+  const patternAlpha = find('pattern-alpha');
+  const fileInput = find('paint-file');
+  const fileStatus = find('paint-file-status');
+  const imageAlpha = find('image-alpha');
+  const imageX = find('image-x');
+  const imageY = find('image-y');
+  const imageZoom = find('image-zoom');
+  const imageBase = find('image-base');
+  const imageBaseAlpha = find('image-base-alpha');
   const buttons = [...document.querySelectorAll('[data-paint]')];
   const paintByTarget = new Map();
   let target;
+  let imageDraft;
+  let pendingImage;
 
   function updateButton(button, paint) {
-    const first = paint.stops[0];
-    button.querySelector('.paint-value').textContent = paint.stops.length === 1
-      ? first.hex + ' · ' + Number((first.alpha * 100).toFixed(3)) + '%'
-      : paint.stops.length + '色 · ' + paint.angle + '°';
-    button.querySelector('.paint-swatch span').style.background = paintBackground(paint);
+    const percent = Number((paint.alpha * 100).toFixed(3)) + '%';
+    const label = paint.kind === 'gradient'
+      ? paint.stops.length + '色 · ' + paint.angle + '°'
+      : (paint.kind === 'solid' ? paint.hex : paint.kind === 'pattern' ? '模様' : '画像') + ' · ' + percent;
+    button.querySelector('.paint-value').textContent = label;
+    updateSwatch(button.querySelector('.paint-swatch span'), paint);
   }
 
   function reset() {
     for (const button of buttons) {
-      const paint = {
-        angle: 180,
-        stops: [{ hex: button.dataset.hex, alpha: Number(button.dataset.alpha) / 100, position: 0 }],
-      };
+      const paint = { kind: 'solid', hex: button.dataset.hex, alpha: Number(button.dataset.alpha) / 100 };
       paintByTarget.set(button.dataset.paint, paint);
       updateButton(button, paint);
     }
   }
 
+  function readStops() {
+    return [...list.children].map(row => ({
+      hex: readColor(row.querySelector('input[type="color"]'), row.querySelector('.stop-hex')),
+      position: readNumber(row.querySelector('.stop-position')) / 100,
+      alpha: readNumber(row.querySelector('.stop-alpha')) / 100,
+    }));
+  }
+
   function readDraft() {
-    return {
-      angle: readNumber(angle),
-      stops: [...list.children].map(row => {
-        const hex = row.querySelector('.stop-hex');
+    const kind = form.elements.kind.value;
+    switch (kind) {
+      case 'solid':
+        return { kind, hex: readColor(solidPicker, solidHex), alpha: readNumber(solidAlpha) / 100 };
+      case 'gradient':
+        return { kind, angle: readNumber(angle), stops: readStops() };
+      case 'pattern':
         return {
-          hex: hex.validity.valid ? hex.value.toUpperCase() : row.querySelector('input[type="color"]').value.toUpperCase(),
-          position: readNumber(row.querySelector('.stop-position')) / 100,
-          alpha: readNumber(row.querySelector('.stop-alpha')) / 100,
+          kind,
+          pattern: patternType.value,
+          size: readNumber(patternSize),
+          colors: [patternBase.value, patternInk.value],
+          alpha: readNumber(patternAlpha) / 100,
         };
-      }),
-    };
+      case 'image':
+        return {
+          ...imageDraft,
+          kind,
+          alpha: readNumber(imageAlpha) / 100,
+          x: readNumber(imageX) / 100,
+          y: readNumber(imageY) / 100,
+          zoom: readNumber(imageZoom) / 100,
+          underlay: { hex: imageBase.value, alpha: readNumber(imageBaseAlpha) / 100 },
+        };
+    }
   }
 
   function refreshPreview() {
-    preview.style.background = paintBackground(readDraft());
+    const paint = readDraft();
+    updateSwatch(preview, paint);
+    submit.disabled = paint.kind === 'image' && (!imageDraft || Boolean(pendingImage));
+  }
+
+  function refreshKind() {
+    for (const panel of options) {
+      panel.hidden = panel.disabled = panel.dataset.kind !== form.elements.kind.value;
+    }
+    refreshPreview();
   }
 
   function refreshStops() {
-    const single = list.children.length === 1;
-    angle.disabled = single;
-    angleSlider.disabled = single;
+    const minimum = list.children.length === 2;
     [...list.children].forEach((row, index) => {
       const number = index + 1;
       row.querySelector('legend').textContent = '色 ' + number;
       row.querySelector('input[type="color"]').setAttribute('aria-label', '色 ' + number + ' を選択');
       row.querySelector('.stop-hex').setAttribute('aria-label', '色 ' + number + ' の16進数');
-      row.querySelector('.stop-position').disabled = single;
       const remove = row.querySelector('.paint-remove');
       remove.setAttribute('aria-label', '色 ' + number + ' を削除');
-      remove.disabled = single;
+      remove.disabled = minimum;
     });
-    refreshPreview();
   }
 
   function addStop(stop) {
@@ -101,58 +218,88 @@ export function createPaintEditor(onApply) {
     const hex = row.querySelector('.stop-hex');
     const position = row.querySelector('.stop-position');
     const alpha = row.querySelector('.stop-alpha');
-    picker.value = stop.hex;
-    hex.value = stop.hex;
+    picker.value = hex.value = stop.hex;
     position.defaultValue = Number((stop.position * 100).toFixed(8));
     alpha.defaultValue = Number((stop.alpha * 100).toFixed(8));
-    picker.addEventListener('input', () => { hex.value = picker.value.toUpperCase(); });
-    hex.addEventListener('input', () => {
-      if (hex.validity.valid) picker.value = hex.value;
-    });
+    linkColor(picker, hex);
     row.querySelector('.paint-remove').addEventListener('click', () => {
       const next = row.nextElementSibling ?? row.previousElementSibling;
       row.remove();
       refreshStops();
-      (next?.querySelector('.stop-hex') ?? add).focus();
+      refreshPreview();
+      next.querySelector('.stop-hex').focus();
     });
     list.append(row);
     return hex;
   }
 
-  function loadDraft(paint) {
+  function loadGradient(paint) {
     angle.value = angleSlider.value = paint.angle;
     list.replaceChildren();
     paint.stops.forEach(addStop);
     refreshStops();
   }
 
+  function showFileStatus(message, error = false) {
+    fileStatus.textContent = message;
+    fileStatus.hidden = !message;
+    fileStatus.dataset.error = String(error);
+  }
+
   for (const button of buttons) {
     button.addEventListener('click', () => {
       target = button;
-      title.textContent = document.getElementById(button.dataset.paint + '-paint-label').textContent;
-      loadDraft(paintByTarget.get(button.dataset.paint));
+      title.textContent = find(button.dataset.paint + '-paint-label').textContent;
+      const paint = paintByTarget.get(button.dataset.paint);
+      const hex = button.dataset.hex;
+      const solid = paint.kind === 'solid' ? paint : { hex, alpha: Number(button.dataset.alpha) / 100 };
+      const pattern = paint.kind === 'pattern' ? paint : {
+        pattern: 'stripes', size: 32, colors: ['#FFFFFF', '#3158D4'], alpha: 1,
+      };
+      solidPicker.value = solidHex.value = solid.hex;
+      solidAlpha.value = solid.alpha * 100;
+      const second = solid.hex === presets.pair[1] ? presets.pair[0] : presets.pair[1];
+      loadGradient(paint.kind === 'gradient' ? paint : gradientPaint([solid.hex, second]));
+      patternType.value = pattern.pattern;
+      patternSize.value = pattern.size;
+      patternBase.value = pattern.colors[0];
+      patternInk.value = pattern.colors[1];
+      patternAlpha.value = pattern.alpha * 100;
+      imageDraft = paint.kind === 'image' ? paint : undefined;
+      pendingImage = undefined;
+      fileInput.value = '';
+      imageAlpha.value = (imageDraft?.alpha ?? 1) * 100;
+      imageX.value = (imageDraft?.x ?? 0) * 100;
+      imageY.value = (imageDraft?.y ?? 0) * 100;
+      imageZoom.value = (imageDraft?.zoom ?? 1) * 100;
+      imageBase.value = imageDraft?.underlay.hex ?? imageBase.defaultValue;
+      imageBaseAlpha.value = (imageDraft?.underlay.alpha ?? 0) * 100;
+      showFileStatus(imageDraft?.name ?? '');
+      form.elements.kind.value = paint.kind;
+      refreshKind();
       dialog.showModal();
       dialog.querySelector('.paint-body').scrollTop = 0;
     });
   }
 
-  dialog.querySelector('[data-preset="solid"]').addEventListener('click', () => {
-    const { angle, stops } = readDraft();
-    loadDraft({ angle, stops: [{ ...stops[0], position: 0 }] });
+  linkColor(solidPicker, solidHex);
+  find('paint-transparent').addEventListener('click', () => {
+    solidAlpha.value = 0;
+    refreshPreview();
   });
-  dialog.querySelector('[data-preset="transparent"]').addEventListener('click', () => {
-    const { angle, stops } = readDraft();
-    loadDraft({ angle, stops: [{ ...stops[0], alpha: 0, position: 0 }] });
-  });
+
   for (const [name, colors] of Object.entries(presets)) {
-    const preset = presetPaint(colors);
+    const preset = gradientPaint(colors);
     const button = dialog.querySelector('[data-preset="' + name + '"]');
-    button.querySelector('.paint-swatch span').style.background = paintBackground(preset);
-    button.addEventListener('click', () => loadDraft(preset));
+    updateSwatch(button.querySelector('.paint-swatch span'), preset);
+    button.addEventListener('click', () => {
+      loadGradient(preset);
+      refreshPreview();
+    });
   }
 
   add.addEventListener('click', () => {
-    const { stops } = readDraft();
+    const stops = readStops();
     const hex = stops[stops.length - 1].hex === '#D8ED89' ? '#3158D4' : '#D8ED89';
     const field = addStop({ hex, alpha: 1, position: 1 });
     [...list.children].forEach((row, index) => {
@@ -160,14 +307,53 @@ export function createPaintEditor(onApply) {
       position.value = position.defaultValue = Number((index * 100 / stops.length).toFixed(8));
     });
     refreshStops();
+    refreshPreview();
     field.focus();
   });
   angleSlider.addEventListener('input', () => { angle.value = angleSlider.value; });
   angle.addEventListener('input', () => { angleSlider.value = readNumber(angle); });
-  form.addEventListener('input', refreshPreview);
-  document.getElementById('paint-cancel').addEventListener('click', () => dialog.close());
+  imageBase.addEventListener('input', () => {
+    if (imageBaseAlpha.valueAsNumber === 0) imageBaseAlpha.value = 100;
+  });
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    const request = pendingImage = loadImage(file);
+    showFileStatus('画像を読み込み中…');
+    refreshPreview();
+    try {
+      const image = await request;
+      if (pendingImage !== request || !dialog.open) return;
+      imageDraft = image;
+      showFileStatus(image.name);
+    } catch {
+      if (pendingImage !== request || !dialog.open) return;
+      fileInput.value = '';
+      showFileStatus(imageDraft
+        ? '画像を読み込めませんでした。使用中の画像: ' + imageDraft.name
+        : '画像を読み込めませんでした。別のファイルを選んでください。', true);
+    } finally {
+      if (pendingImage === request && dialog.open) {
+        pendingImage = undefined;
+        refreshPreview();
+      }
+    }
+  });
+  form.addEventListener('input', event => {
+    if (event.target.name === 'kind') refreshKind();
+    else if (event.target !== fileInput) refreshPreview();
+  });
+  find('paint-cancel').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    pendingImage = imageDraft = undefined;
+    fileInput.value = '';
+    preview.style.background = '';
+    preview.replaceChildren();
+  });
   form.addEventListener('submit', event => {
     event.preventDefault();
+    if (submit.disabled) return;
     const paint = readDraft();
     paintByTarget.set(target.dataset.paint, paint);
     updateButton(target, paint);
