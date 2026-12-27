@@ -1,5 +1,5 @@
 import { loadLogoFont, releaseLogoFont } from './fonts.js';
-import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=10';
+import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=11';
 import { createPaintEditor } from './paint-editor.js?v=5';
 
 const find = (id) => document.getElementById(id);
@@ -11,6 +11,7 @@ const artboard = find('artboard');
 const viewport = find('viewport');
 const zoomSlider = find('zoom-slider');
 const zoomInput = find('zoom-value');
+const fitButton = find('fit');
 const minZoom = 0.001;
 const previewPointers = new Map();
 const fontUrl = find('font-url');
@@ -19,11 +20,13 @@ const dimensionsOutput = find('dimensions');
 const layoutWidth = find('layout-width');
 const layoutHeight = find('layout-height');
 const layoutFontSize = find('layout-font-size');
+const layoutStretch = find('layout-stretch');
 const fontStatus = find('font-status');
 const status = find('status');
 const exportStatus = find('export-status');
 const fonts = new Map();
 const textEffects = ['outline', 'shadow'];
+const emojiPreset = { format: 'png', layoutMode: 'image', width: 128, height: 128, rasterScale: 4 };
 const paints = createPaintEditor(() => {
   report(exportStatus, '');
   report(status, '');
@@ -33,7 +36,74 @@ const paints = createPaintEditor(() => {
 const theme = find('theme');
 const themeColor = document.querySelector('meta[name="theme-color"]');
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+const tooltip = find('tooltip');
+let tooltipTarget;
 let preferredTheme;
+
+function hideTooltip() {
+  if (!tooltipTarget) return;
+  (tooltipTarget.control ?? tooltipTarget).removeAttribute('aria-describedby');
+  tooltipTarget = undefined;
+  tooltip.hidden = true;
+}
+
+function positionTooltip(target) {
+  const bounds = target.getBoundingClientRect();
+  const inspector = target.closest('.inspector')?.getBoundingClientRect();
+  const visibleTop = inspector?.top ?? 0;
+  const visibleBottom = inspector?.bottom ?? document.documentElement.clientHeight;
+  if (bounds.bottom <= visibleTop || bounds.top >= visibleBottom) {
+    hideTooltip();
+    return;
+  }
+  const { offsetWidth: width, offsetHeight: height } = tooltip;
+  const center = bounds.left + bounds.width / 2;
+  const left = Math.max(8, Math.min(center - width / 2, document.documentElement.clientWidth - width - 8));
+  const below = bounds.top < height;
+  tooltip.classList.toggle('tooltip-below', below);
+  tooltip.style.left = `${left}px`;
+  tooltip.style.top = `${below ? bounds.bottom : bounds.top - height}px`;
+  tooltip.style.setProperty('--tooltip-arrow', `${Math.max(9, Math.min(center - left, width - 9))}px`);
+}
+
+function showTooltip(target) {
+  hideTooltip();
+  tooltipTarget = target;
+  tooltip.firstElementChild.textContent = target.dataset.tooltip;
+  tooltip.hidden = false;
+  (target.control ?? target).setAttribute('aria-describedby', tooltip.id);
+  positionTooltip(target);
+}
+
+for (const target of document.querySelectorAll('[data-tooltip]')) {
+  target.addEventListener('pointerenter', (event) => {
+    if (event.pointerType !== 'touch') showTooltip(target);
+  });
+  target.addEventListener('pointerleave', (event) => {
+    if (tooltipTarget !== target || tooltip.contains(event.relatedTarget)) return;
+    if (!(target.control ?? target).matches(':focus-visible')) hideTooltip();
+  });
+  target.addEventListener('focusin', (event) => {
+    if (event.target.matches(':focus-visible')) showTooltip(target);
+  });
+  target.addEventListener('focusout', () => {
+    if (tooltipTarget === target && !target.matches(':hover')) hideTooltip();
+  });
+}
+
+tooltip.addEventListener('pointerleave', (event) => {
+  if (!tooltipTarget || tooltipTarget.contains(event.relatedTarget)) return;
+  if (!(tooltipTarget.control ?? tooltipTarget).matches(':focus-visible')) hideTooltip();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') hideTooltip();
+});
+window.addEventListener('scroll', (event) => {
+  if (!tooltipTarget || !event.target.contains?.(tooltipTarget)) return;
+  if ((tooltipTarget.control ?? tooltipTarget).matches(':focus-visible')) positionTooltip(tooltipTarget);
+  else hideTooltip();
+}, { capture: true, passive: true });
+window.addEventListener('resize', hideTooltip);
 
 try {
   const saved = localStorage.getItem('fontologo-theme');
@@ -47,7 +117,8 @@ function applyTheme() {
   document.documentElement.dataset.theme = activeTheme;
   themeColor.content = dark ? '#252525' : '#fffefa';
   theme.setAttribute('aria-pressed', String(dark));
-  theme.title = dark ? 'ライトテーマに切り替え' : 'ダークテーマに切り替え';
+  theme.dataset.tooltip = dark ? 'ライトテーマに切り替え' : 'ダークテーマに切り替え';
+  if (tooltipTarget === theme) showTooltip(theme);
 }
 
 applyTheme();
@@ -63,6 +134,7 @@ theme.addEventListener('click', () => {
 
 let pendingFont;
 let exporting = false;
+let manualLayoutMode;
 let manualZoom = null;
 let displayedZoom = 100;
 let maxZoom = Infinity;
@@ -111,8 +183,12 @@ function readPadding(mode) {
   return { top: vertical, bottom: vertical, left: horizontal, right: horizontal };
 }
 
-function readDesign() {
-  const layoutMode = fields.layoutMode.value;
+function outputPreset() {
+  return fields.format.value === 'emoji' ? emojiPreset : undefined;
+}
+
+function readDesign(preset) {
+  const layoutMode = preset?.layoutMode ?? fields.layoutMode.value;
   const paddingMode = fields.paddingMode.value;
   const shadow = readEffect('shadow');
   if (shadow) {
@@ -132,27 +208,31 @@ function readDesign() {
     fontSize: layoutMode === 'image' ? undefined : readNumber('fontSize'),
     spacing: readNumber('spacing'),
     lineHeight: readNumber('lineHeight'),
-    stretch: readNumber('stretch') / 100,
+    stretch: preset ? null : readNumber('stretch') / 100,
     foreground: paints.read('foreground'),
     background: paints.read('background'),
     outline: readEffect('outline'),
     shadow,
     font: fonts.get(fields.source.value) ?? { family: fields.system.value, css: '' },
-    width: layoutMode === 'font' ? undefined : Math.round(readNumber('width')),
-    height: layoutMode === 'font' ? undefined : Math.round(readNumber('height')),
+    width: preset?.width ?? (layoutMode === 'font' ? undefined : Math.round(readNumber('width'))),
+    height: preset?.height ?? (layoutMode === 'font' ? undefined : Math.round(readNumber('height'))),
     padding: layoutMode === 'both' || paddingMode === 'none' ? undefined : readPadding(paddingMode),
   };
 }
 
 function render(syncZoom = false, centerPreview = false) {
-  const design = readDesign();
+  const preset = outputPreset();
+  const design = readDesign(preset);
   const geometry = layoutLogo(design);
-  const { width, height, fontSize, scale } = geometry;
+  const { width, height, fontSize, scale, scaleX } = geometry;
   const dimensions = width + ' × ' + height + ' px';
   if (dimensionsOutput.value !== dimensions) dimensionsOutput.value = dimensions;
   layoutWidth.value = width;
   layoutHeight.value = height;
   layoutFontSize.value = Number((fontSize * scale).toPrecision(4));
+  if (design.stretch === null) {
+    layoutStretch.value = Number((100 * scaleX / scale).toPrecision(4));
+  }
 
   const offsetX = centerPreview ? 0 : viewport.scrollLeft - previewCenterX;
   const offsetY = centerPreview ? 0 : viewport.scrollTop - previewCenterY;
@@ -162,7 +242,9 @@ function render(syncZoom = false, centerPreview = false) {
     Math.max(1, viewport.clientHeight - gutter) / height,
   );
   maxZoom = 100 * 10_000_000 / Math.max(width, height);
-  displayedZoom = manualZoom === null ? fit * 100 : Math.min(manualZoom, maxZoom);
+  const fitting = manualZoom === null;
+  displayedZoom = fitting ? fit * 100 : Math.min(manualZoom, maxZoom);
+  fitButton.setAttribute('aria-pressed', String(fitting));
   const displayWidth = width * displayedZoom / 100;
   const displayHeight = height * displayedZoom / 100;
   artboard.style.width = Math.max(1, displayWidth) + 'px';
@@ -175,7 +257,9 @@ function render(syncZoom = false, centerPreview = false) {
     zoomInput.value = zoomText();
   }
 
-  const pixelRatio = Math.min(devicePixelRatio || 1, 1800 / Math.max(displayWidth, displayHeight));
+  const displaySide = Math.max(displayWidth, displayHeight);
+  const sampleRatio = preset ? preset.width * preset.rasterScale / displaySide : 0;
+  const pixelRatio = Math.min(Math.max(devicePixelRatio || 1, sampleRatio), 1800 / displaySide);
   const previewWidth = Math.max(1, Math.round(displayWidth * pixelRatio));
   const previewHeight = Math.max(1, Math.round(displayHeight * pixelRatio));
   if (canvas.width !== previewWidth) canvas.width = previewWidth;
@@ -269,16 +353,32 @@ function refreshEffectControls(name) {
 }
 
 function refreshLayoutControls() {
+  const preset = outputPreset();
+  const fixedImageSize = Boolean(preset);
+  if (fixedImageSize) {
+    manualLayoutMode ??= fields.layoutMode.value;
+    fields.layoutMode.value = preset.layoutMode;
+  } else if (manualLayoutMode !== undefined) {
+    fields.layoutMode.value = manualLayoutMode;
+    manualLayoutMode = undefined;
+  }
+  for (const option of fields.layoutMode) option.disabled = fixedImageSize;
   const mode = fields.layoutMode.value;
-  const autoImageSize = mode === 'font';
+  const derivedImageSize = fixedImageSize || mode === 'font';
   const autoFontSize = mode === 'image';
   const imageFields = find('image-size-fields');
-  imageFields.disabled = autoImageSize;
-  imageFields.hidden = autoImageSize;
+  imageFields.disabled = derivedImageSize;
+  imageFields.hidden = derivedImageSize;
   fields.fontSize.disabled = autoFontSize;
   find('font-size-field').hidden = autoFontSize;
   find('auto-font-size').hidden = !autoFontSize;
-  find('auto-image-size').hidden = !autoImageSize;
+  find('auto-image-size').hidden = !derivedImageSize;
+  const sizeLabel = fixedImageSize ? '固定' : '自動';
+  find('width-size-label').textContent = sizeLabel;
+  find('height-size-label').textContent = sizeLabel;
+  find('manual-stretch').hidden = fixedImageSize;
+  fields.stretch.disabled = fixedImageSize;
+  find('auto-stretch').hidden = !fixedImageSize;
   const paddingControls = find('padding-controls');
   paddingControls.hidden = mode === 'both';
   paddingControls.disabled = mode === 'both';
@@ -322,7 +422,7 @@ for (const slider of form.querySelectorAll('[data-target]')) {
 }
 
 form.addEventListener('input', (event) => {
-  if (event.target.name === 'layoutMode') refreshLayoutControls();
+  if (event.target.name === 'layoutMode' || event.target.name === 'format') refreshLayoutControls();
   if (event.target.name === 'paddingMode') changePaddingMode();
   if (event.target.name === 'source') {
     cancelFontLoad();
@@ -468,12 +568,13 @@ zoomInput.addEventListener('keydown', (event) => {
     zoomInput.setCustomValidity('');
   }
 });
-find('fit').addEventListener('click', () => setZoom(null));
+fitButton.addEventListener('click', () => setZoom(null));
 viewport.addEventListener('dblclick', () => setZoom(null));
 find('reset').addEventListener('click', () => {
   cancelFontLoad();
   for (const font of fonts.values()) releaseLogoFont(font);
   fonts.clear();
+  manualLayoutMode = undefined;
   form.reset();
   paints.reset();
   textEffects.forEach(refreshEffectControls);
@@ -496,11 +597,21 @@ function download(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-function encodeRaster(design, geometry, type) {
+function encodeRaster(design, geometry, type, rasterScale = 1) {
   const output = document.createElement('canvas');
   output.width = geometry.width;
   output.height = geometry.height;
-  drawLogo(output, design, geometry);
+  if (rasterScale === 1) {
+    drawLogo(output, design, geometry);
+  } else {
+    const sample = document.createElement('canvas');
+    sample.width = output.width * rasterScale;
+    sample.height = output.height * rasterScale;
+    drawLogo(sample, design, geometry);
+    const ctx = output.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(sample, 0, 0, output.width, output.height);
+  }
   return new Promise((resolve) => output.toBlob(resolve, type, 1));
 }
 
@@ -508,9 +619,10 @@ form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (saveButton.disabled) return;
 
-  const design = readDesign();
+  const preset = outputPreset();
+  const design = readDesign(preset);
   const geometry = layoutLogo(design);
-  const format = fields.format.value;
+  const format = preset?.format ?? fields.format.value;
   const rasterType = format === 'svg' ? null : 'image/' + format;
   const maxSide = format === 'webp' ? 16383 : 16384;
   const { width, height } = geometry;
@@ -532,7 +644,7 @@ form.addEventListener('submit', async (event) => {
   report(status, '画像を作成中…');
   try {
     const blob = rasterType
-      ? await encodeRaster(design, geometry, rasterType)
+      ? await encodeRaster(design, geometry, rasterType, preset?.rasterScale)
       : new Blob([createLogoSvg(design, geometry)], { type: 'image/svg+xml;charset=utf-8' });
     if (!blob) throw new Error('Image data is unavailable.');
     if (rasterType && blob.type !== rasterType) {

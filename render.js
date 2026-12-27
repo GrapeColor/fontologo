@@ -1,6 +1,7 @@
 const autoFontSize = 100;
 const measurement = document.createElement('canvas').getContext('2d');
 const effectCanvas = document.createElement('canvas');
+let inkMeasurement;
 let blurredMaskCanvas;
 const graphemes = typeof Intl.Segmenter === 'function'
   ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
@@ -95,10 +96,51 @@ function expandLine(line, targetWidth) {
   return { ...line, ...adjusted, tracking };
 }
 
+function measurePaintedInk(fontSpec, lines, width, top, height) {
+  const size = 320;
+  const inset = 32;
+  const span = size - 2 * inset;
+  if (!inkMeasurement) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    inkMeasurement = canvas.getContext('2d', { willReadFrequently: true });
+  }
+  const ctx = inkMeasurement;
+  const scaleX = span / width;
+  const scale = span / height;
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  paintText(ctx, { fontSpec, lines, offsetX: inset, offsetY: inset - top * scale, scaleX, scale }, '#000000', true, 0);
+  ctx.restore();
+
+  const { data } = ctx.getImageData(0, 0, size, size);
+  let left = size;
+  let right = 0;
+  let firstRow = size;
+  let lastRow = 0;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (data[(y * size + x) * 4 + 3] === 0) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x + 1);
+      firstRow = Math.min(firstRow, y);
+      lastRow = y + 1;
+    }
+  }
+  if (right <= left) return { left: 0, width, top, height };
+  return {
+    left: (left - inset) / scaleX,
+    width: (right - left) / scaleX,
+    top: top + (firstRow - inset) / scale,
+    height: (lastRow - firstRow) / scale,
+  };
+}
+
 export function layoutLogo(design) {
-  const { font, text, style, weight, spacing, lineHeight, stretch, align } = design;
+  const { font, text, style, weight, spacing, lineHeight, align } = design;
   const padding = design.padding ?? { top: 0, bottom: 0, left: 0, right: 0 };
   const fixedFontSize = design.fontSize !== undefined;
+  const autoStretch = design.stretch === null;
   const fontSize = design.fontSize ?? autoFontSize;
   const fontSpec = `${style} ${weight} ${fontSize}px ${font.family}`;
   const tracking = spacing * fontSize;
@@ -171,16 +213,37 @@ export function layoutLogo(design) {
   }
 
   const hasInk = inkWidth > 0;
+  const inkHeight = hasInk ? inkBottom - inkTop : 0;
+  const useInkBounds = fixedFontSize || autoStretch;
+  if (useInkBounds) blockWidth = inkWidth;
+  const alignment = align === 'left' ? 0 : align === 'right' ? 1 : 0.5;
+  const positionedLines = lines.map(({ content, baseline, left, lineWidth, horizontalScale, tracking }) => ({
+    content,
+    x: alignment * (blockWidth / horizontalScale - lineWidth) - left,
+    y: baseline,
+    horizontalScale,
+    letterSpacing: `${tracking}px`,
+  }));
+  let blockLeft = 0;
+  let blockTop = useInkBounds && hasInk ? inkTop : top;
+  let blockHeight = useInkBounds ? inkHeight : bottom - top;
+  let stretch = design.stretch ?? 1;
+  if (autoStretch && hasInk) {
+    const bounds = measurePaintedInk(fontSpec, positionedLines, blockWidth, blockTop, blockHeight);
+    blockLeft = bounds.left;
+    blockTop = bounds.top;
+    blockWidth = bounds.width;
+    blockHeight = bounds.height;
+    stretch = blockHeight / blockWidth;
+    inkTop = blockTop;
+    inkBottom = blockTop + blockHeight;
+  }
   const transform = textTransform(design);
   const effects = hasInk ? textEffects(design) : [];
   const effectStretch = stretch * widestScale;
   const margins = effectMargins(effects, effectStretch, transform);
   const extraWidth = padding.left + padding.right + margins.left + margins.right;
   const extraHeight = padding.top + padding.bottom + margins.top + margins.bottom;
-  const inkHeight = hasInk ? inkBottom - inkTop : 0;
-  if (fixedFontSize) blockWidth = inkWidth;
-  const blockTop = fixedFontSize && hasInk ? inkTop : top;
-  const blockHeight = fixedFontSize ? inkHeight : bottom - top;
   const projected = projectedSize(blockWidth * stretch, blockHeight, transform);
   const width = design.width ?? Math.max(1, Math.ceil(projected.width + extraWidth));
   const height = design.height ?? Math.max(1, Math.ceil(projected.height + extraHeight));
@@ -189,14 +252,13 @@ export function layoutLogo(design) {
     Math.max(1, height - extraHeight) / Math.max(1, projected.height),
   );
   const scaleX = scale * stretch;
-  const alignment = align === 'left' ? 0 : align === 'right' ? 1 : 0.5;
   const scaledWidth = transform ? projected.width * scale : blockWidth * scaleX;
   const scaledHeight = projected.height * scale;
   const placedLeft = padding.left + margins.left
     + alignment * (width - extraWidth - scaledWidth) + design.textOffsetX;
   const placedTop = (height - scaledHeight - extraHeight) / 2
     + padding.top + margins.top + design.textOffsetY;
-  const offsetX = transform ? 0 : placedLeft;
+  const offsetX = (transform ? 0 : placedLeft) - blockLeft * scaleX;
   const offsetY = (transform ? 0 : placedTop) - blockTop * scale;
   const projection = transform && {
     ...transform,
@@ -218,18 +280,12 @@ export function layoutLogo(design) {
     effects,
     effectStretch,
     inkBounds: hasInk ? {
-      left: offsetX,
-      right: offsetX + blockWidth * scaleX,
+      left: offsetX + blockLeft * scaleX,
+      right: offsetX + (blockLeft + blockWidth) * scaleX,
       top: offsetY + inkTop * scale,
       bottom: offsetY + inkBottom * scale,
     } : null,
-    lines: lines.map(({ content, baseline, left, lineWidth, horizontalScale, tracking }) => ({
-      content,
-      x: alignment * (blockWidth / horizontalScale - lineWidth) - left,
-      y: baseline,
-      horizontalScale,
-      letterSpacing: `${tracking}px`,
-    })),
+    lines: positionedLines,
   };
 }
 
