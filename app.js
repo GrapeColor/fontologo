@@ -1,7 +1,7 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=3';
 import { createFontPicker } from './font-picker.js?v=9';
 import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=26';
-import { createPaintEditor } from './paint-editor.js?v=40';
+import { createPaintEditor } from './paint-editor.js?v=41';
 import { openAssets, readPreference, writePreference } from './settings.js';
 import { bindNumberSliderWheel, bindSliderWheel, enableNumberSliders, stepSliderValue, updateSliderProgress } from './slider.js?v=7';
 
@@ -59,11 +59,12 @@ const exportStatus = find('export-status');
 const noCustomFonts = new Map();
 const history = [];
 const historyLimit = 50;
+const historyMergeInterval = 5000;
 const textEffects = ['outline', 'shadow'];
 const compositeFields = Object.fromEntries(['foreground', ...textEffects].map(name => [name, fields[name + 'Composite']]));
 const emojiPreset = { format: 'png', layoutMode: 'image', width: 128, height: 128, rasterScale: 4 };
-const paints = createPaintEditor(compositeFields, () => {
-  recordEdit();
+const paints = createPaintEditor(compositeFields, (name) => {
+  recordEdit('paint:' + name);
   refreshPreview();
 });
 
@@ -187,6 +188,7 @@ theme.addEventListener('click', () => {
 let pendingFont;
 let fonts = noCustomFonts;
 let historyIndex = 0;
+let lastEdit;
 let draftEdit;
 let exporting = false;
 let manualLayoutMode;
@@ -315,13 +317,19 @@ function sameEdit(a, b) {
 }
 
 function updateHistoryButtons() {
-  undoButton.disabled = historyIndex === 0 && !draftEdit;
-  redoButton.disabled = historyIndex === history.length - 1 || Boolean(draftEdit);
+  const hasDraft = draftEdit && !sameEdit(draftEdit.snapshot, history[historyIndex]);
+  undoButton.disabled = historyIndex === 0 && !hasDraft;
+  redoButton.disabled = historyIndex === history.length - 1 || Boolean(hasDraft);
 }
 
-function commitEdit(snapshot) {
+function commitEdit({ snapshot, item, time, startedAt = time }) {
+  const merge = item !== undefined && item === lastEdit?.item && startedAt - lastEdit.time <= historyMergeInterval;
+  let keepGroup = merge;
   if (!sameEdit(snapshot, history[historyIndex])) {
-    const discarded = history.splice(historyIndex + 1, Infinity, snapshot);
+    const backToStart = merge && sameEdit(snapshot, history[historyIndex - 1]);
+    const start = merge ? historyIndex : historyIndex + 1;
+    const discarded = backToStart ? history.splice(start) : history.splice(start, Infinity, snapshot);
+    keepGroup = item !== undefined && !backToStart;
     if (history.length > historyLimit + 1) discarded.push(history.shift());
     historyIndex = history.length - 1;
 
@@ -333,24 +341,31 @@ function commitEdit(snapshot) {
       }
     }
   }
+  lastEdit = keepGroup ? { item, time } : undefined;
   updateHistoryButtons();
 }
 
 function finishEdit(event) {
   if (!draftEdit || (event && event.target !== draftEdit.field)) return;
-  const { snapshot } = draftEdit;
+  const edit = draftEdit;
   draftEdit = undefined;
-  commitEdit(snapshot);
+  commitEdit(edit);
 }
 
-function recordEdit(field) {
-  if (draftEdit?.field !== field) finishEdit();
+function recordEdit(item, field) {
+  const time = performance.now();
+  if (draftEdit && (draftEdit.field !== field || time - draftEdit.time > historyMergeInterval)) {
+    finishEdit();
+  }
   const snapshot = captureEdit();
-  if (field) {
-    draftEdit = sameEdit(snapshot, history[historyIndex]) ? undefined : { field, snapshot };
-    updateHistoryButtons();
-  } else {
-    commitEdit(snapshot);
+  if (!sameEdit(snapshot, draftEdit?.snapshot ?? history[historyIndex])) {
+    const edit = { snapshot, item, time };
+    if (field) {
+      draftEdit = { ...edit, field, startedAt: draftEdit?.startedAt ?? time };
+      updateHistoryButtons();
+    } else {
+      commitEdit(edit);
+    }
   }
   saveSettings(snapshot);
 }
@@ -359,6 +374,7 @@ function moveHistory(offset) {
   finishEdit();
   const next = historyIndex + offset;
   if (!history[next]) return;
+  lastEdit = undefined;
   historyIndex = next;
   const snapshot = history[next];
 
@@ -548,7 +564,7 @@ function selectSystemFont(option) {
     fonts.delete('system');
   }
   refreshSource();
-  recordEdit();
+  recordEdit(fields.system);
   refreshPreview();
 }
 
@@ -568,7 +584,7 @@ async function selectFont(source) {
     fonts = new Map(fonts);
     fonts.set(source.type, font);
     refreshSource();
-    recordEdit();
+    recordEdit(source.type === 'system' ? fields.system : 'font:' + source.type);
     scheduleRender();
   } catch (error) {
     if (pendingFont === request) {
@@ -736,8 +752,10 @@ form.addEventListener('input', (event) => {
     refreshSource();
   }
   if (editableFields.includes(field) || field.dataset.setting === 'hex') {
+    const control = field.dataset.target ? find(field.dataset.target) : field;
+    const item = field.type === 'radio' ? field.name : field.closest('[data-custom-color]') ?? control;
     const continuous = field.matches('textarea, input[type="text"], input[type="number"], input[type="range"]');
-    recordEdit(continuous ? field : undefined);
+    recordEdit(item, continuous ? field : undefined);
   }
   refreshPreview();
 });

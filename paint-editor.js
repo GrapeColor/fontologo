@@ -710,7 +710,7 @@ export function createPaintEditor(compositeFields, onApply) {
       updateButton(target, paint);
     }
     if (compositeChanged) compositeField.value = composite.value;
-    onApply();
+    onApply(name);
   });
   restore(defaults);
   return {
