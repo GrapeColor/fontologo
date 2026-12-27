@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=36">
-  <script type="module" src="./app.js?v=33"></script>
+  <link rel="stylesheet" href="./styles.css?v=45">
+  <script type="module" src="./app.js?v=40"></script>
 </head>
 <body>
   <header class="topbar">
@@ -74,7 +74,7 @@
           </div>
           <p class="field-status" id="export-status" role="status"></p>
         </section>
-        <details class="panel" aria-labelledby="type-title" open>
+        <details id="type-panel" class="panel" aria-labelledby="type-title" open>
           <summary><h3 id="type-title">書体</h3></summary>
           <div class="panel-content">
             <div class="segments source" role="group" aria-label="フォントの読み込み元">
@@ -129,7 +129,7 @@
                 </div>
               </div>
             </div>
-            <details class="advanced-settings">
+            <details id="type-advanced" class="advanced-settings">
               <summary>詳細</summary>
               <div class="panel-content">
                 <div class="metrics">
@@ -157,10 +157,10 @@
             </details>
           </div>
         </details>
-        <details class="panel" aria-labelledby="text-title" open>
-          <summary><h3 id="text-title">テキスト</h3></summary>
+        <details id="text-panel" class="panel" aria-labelledby="text-title" open>
+          <summary><h3 id="text-title">文字</h3></summary>
           <div class="panel-content">
-            <textarea aria-labelledby="text-title" id="text" name="text" rows="2" spellcheck="false"></textarea>
+            <textarea aria-labelledby="text-title" id="text" name="text" rows="2" placeholder="ロゴに入れる文字を入力" spellcheck="false"></textarea>
             <div class="segments align" role="radiogroup" aria-label="配置">
               <label data-tooltip="左揃え"><input type="radio" name="align" value="left"><span class="align-icon left" aria-hidden="true"></span><span class="sr-only">左揃え</span></label>
               <label data-tooltip="中央揃え"><input type="radio" name="align" value="center" checked><span class="align-icon" aria-hidden="true"></span><span class="sr-only">中央揃え</span></label>
@@ -193,7 +193,7 @@
                 <span class="sr-only">両端揃え（伸長）</span>
               </label>
             </div>
-            <details class="advanced-settings">
+            <details id="text-advanced" class="advanced-settings">
               <summary>詳細</summary>
               <div class="panel-content">
                 <fieldset class="decoration-fields">
@@ -243,18 +243,18 @@
             </details>
           </div>
         </details>
-        <details class="panel" aria-labelledby="colors-title" open>
-          <summary><h3 id="colors-title">カラー</h3></summary>
+        <details id="colors-panel" class="panel" aria-labelledby="colors-title" open>
+          <summary><h3 id="colors-title">テクスチャ</h3></summary>
           <div class="panel-content">
             <div class="split paint-row">
-              <span id="foreground-paint-label">文字色</span>
+              <span id="foreground-paint-label">文字</span>
               <button type="button" class="paint-button" id="foreground-paint" aria-haspopup="dialog" aria-labelledby="foreground-paint-label foreground-paint-value" data-paint="foreground" data-hex="#000000" data-alpha="100">
                 <span class="paint-swatch" aria-hidden="true"><span></span></span>
                 <span id="foreground-paint-value" class="paint-value">#000000 · 100%</span>
               </button>
             </div>
             <div class="split paint-row">
-              <span id="background-paint-label">背景色</span>
+              <span id="background-paint-label">背景</span>
               <button type="button" class="paint-button" id="background-paint" aria-haspopup="dialog" aria-labelledby="background-paint-label background-paint-value" data-paint="background" data-hex="#FFFFFF" data-alpha="0">
                 <span class="paint-swatch" aria-hidden="true"><span></span></span>
                 <span id="background-paint-value" class="paint-value">#FFFFFF · 0%</span>
@@ -262,12 +262,12 @@
             </div>
           </div>
         </details>
-        <details class="panel" aria-labelledby="layout-title" open>
+        <details id="layout-panel" class="panel" aria-labelledby="layout-title" open>
           <summary><h3 id="layout-title">レイアウト</h3></summary>
           <div class="panel-content">
             <div class="segments layout-mode" role="radiogroup" aria-label="固定するサイズ">
-              <label><input type="radio" name="layoutMode" value="image"><span>画像サイズ固定</span></label>
               <label><input type="radio" name="layoutMode" value="font" checked><span>文字サイズ固定</span></label>
+              <label><input type="radio" name="layoutMode" value="image"><span>画像サイズ固定</span></label>
               <label><input type="radio" name="layoutMode" value="both"><span>両方固定</span></label>
             </div>
             <fieldset class="pair layout-fields" id="image-size-fields" aria-label="画像サイズ" disabled hidden>
@@ -340,7 +340,7 @@
                 </label>
               </fieldset>
             </fieldset>
-            <details class="advanced-settings">
+            <details id="layout-advanced" class="advanced-settings">
               <summary>詳細</summary>
               <div class="panel-content">
                 <div class="pair">
@@ -364,7 +364,7 @@
             </details>
           </div>
         </details>
-        <details class="panel" aria-labelledby="outline-title">
+        <details id="outline-panel" class="panel" aria-labelledby="outline-title">
           <summary aria-labelledby="outline-title" tabindex="-1">
             <span class="panel-title" id="outline-title">縁取り</span>
             <label class="checkbox-label"><input type="checkbox" id="outline-enabled" name="outlineEnabled" aria-label="縁取りを有効にする" aria-controls="outline-controls">有効</label>
@@ -387,7 +387,7 @@
             </div>
           </fieldset>
         </details>
-        <details class="panel" aria-labelledby="shadow-title">
+        <details id="shadow-panel" class="panel" aria-labelledby="shadow-title">
           <summary aria-labelledby="shadow-title" tabindex="-1">
             <span class="panel-title" id="shadow-title">影</span>
             <label class="checkbox-label"><input type="checkbox" id="shadow-enabled" name="shadowEnabled" aria-label="影を有効にする" aria-controls="shadow-controls">有効</label>
@@ -465,13 +465,15 @@
           </div>
           <div class="paint-direction">
             <label for="paint-angle">グラデーションの方向</label>
-            <input type="range" id="paint-angle-slider" aria-label="グラデーションの方向のスライダー" min="0" max="360" step="1" value="180">
-            <div class="unit"><input type="number" id="paint-angle" min="0" max="360" step="any" value="180" required><span>°</span></div>
+            <input type="range" id="paint-angle-slider" aria-label="グラデーションの方向のスライダー" min="0" max="360" step="1" value="90">
+            <div class="unit"><input type="number" id="paint-angle" min="0" max="360" step="any" value="90" required><span>°</span></div>
           </div>
-          <div class="paint-stop-heading">
-            <button type="button" class="ghost" id="paint-add">色を追加</button>
+          <div class="paint-field" role="group" aria-labelledby="paint-stop-slider-label">
+            <span id="paint-stop-slider-label">グラデーションの位置</span>
+            <div id="paint-stop-slider"></div>
           </div>
           <div id="paint-stops"></div>
+          <button type="button" class="ghost" id="paint-add" aria-label="色を追加" data-tooltip="色を追加"><span aria-hidden="true">＋</span></button>
         </fieldset>
         <fieldset class="paint-options" data-kind="pattern" hidden disabled>
           <div class="pair">
@@ -540,6 +542,7 @@
   <template id="paint-stop-template">
     <fieldset class="paint-stop">
       <legend></legend>
+      <button type="button" class="paint-reorder" aria-label="並べ替え" aria-keyshortcuts="ArrowUp ArrowDown" data-tooltip="並べ替え"></button>
       <div class="paint-stop-fields">
         <div>
           <span>色</span>
@@ -548,13 +551,19 @@
             <input type="text" class="stop-hex" pattern="#[0-9a-fA-F]{6}" maxlength="7" spellcheck="false" required>
           </div>
         </div>
-        <label>位置
-          <span class="unit"><input type="number" class="stop-position" min="0" max="100" step="any" required><span>%</span></span>
-        </label>
         <label>不透明度
           <span class="unit"><input type="number" class="stop-alpha" min="0" max="100" step="any" required><span>%</span></span>
         </label>
-        <button type="button" class="ghost paint-remove">削除</button>
+        <label>位置
+          <span class="unit"><input type="number" class="stop-position" min="0" max="100" step="any" required><span>%</span></span>
+        </label>
+        <div class="paint-remove-control" data-tooltip="削除">
+          <button type="button" class="ghost paint-remove" aria-label="削除">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>
+            </svg>
+          </button>
+        </div>
       </div>
     </fieldset>
   </template>

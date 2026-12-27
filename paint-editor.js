@@ -8,7 +8,7 @@ const presets = {
 function gradientPaint(colors) {
   return {
     kind: 'gradient',
-    angle: 180,
+    angle: 90,
     stops: colors.map((hex, index) => ({
       hex,
       alpha: 1,
@@ -149,7 +149,10 @@ export function createPaintEditor(onApply) {
   const solidAlpha = find('solid-alpha');
   const angle = find('paint-angle');
   const angleSlider = find('paint-angle-slider');
+  const stopSlider = find('paint-stop-slider');
+  const stopThumbs = new WeakMap();
   const list = find('paint-stops');
+  const body = list.closest('.paint-body');
   const add = find('paint-add');
   const template = find('paint-stop-template');
   const patternType = find('pattern-type');
@@ -174,6 +177,7 @@ export function createPaintEditor(onApply) {
   let target;
   let imageDraft;
   let pendingImage;
+  let stopDrag;
 
   function updateButton(button, paint) {
     const percent = Number((paint.alpha * 100).toFixed(3)) + '%';
@@ -250,6 +254,19 @@ export function createPaintEditor(onApply) {
 
   function refreshPreview() {
     const paint = readDraft();
+    if (paint.kind === 'gradient') {
+      stopSlider.style.setProperty('--stop-gradient', swatchBackground({ ...paint, angle: 90 }));
+      for (const [index, stop] of paint.stops.entries()) {
+        const thumb = stopSlider.children[index];
+        const percent = Number((stop.position * 100).toFixed(8));
+        const value = percent + '%';
+        thumb.style.left = value;
+        thumb.style.backgroundColor = stop.hex;
+        thumb.setAttribute('aria-valuenow', percent);
+        thumb.setAttribute('aria-valuetext', value);
+        if (thumb.dataset.tooltip !== value) thumb.dataset.tooltip = value;
+      }
+    }
     updateSwatch(preview, paint);
     submit.disabled = paint.kind === 'image' && (!imageDraft || Boolean(pendingImage));
   }
@@ -263,15 +280,106 @@ export function createPaintEditor(onApply) {
 
   function refreshStops() {
     const minimum = list.children.length === 2;
-    [...list.children].forEach((row, index) => {
+    const rows = [...list.children];
+    rows.forEach((row, index) => {
       const number = index + 1;
       row.querySelector('legend').textContent = '色 ' + number;
       row.querySelector('input[type="color"]').setAttribute('aria-label', '色 ' + number + ' を選択');
       row.querySelector('.stop-hex').setAttribute('aria-label', '色 ' + number + ' の16進数');
+      row.querySelector('.paint-reorder').setAttribute('aria-label', '色 ' + number + ' を並べ替え');
       const remove = row.querySelector('.paint-remove');
       remove.setAttribute('aria-label', '色 ' + number + ' を削除');
       remove.disabled = minimum;
+      stopThumbs.get(row).setAttribute('aria-label', '色 ' + number + ' の位置');
     });
+    stopSlider.replaceChildren(...rows.map(row => stopThumbs.get(row)));
+  }
+
+  function createStopThumb(position) {
+    const thumb = document.createElement('div');
+    thumb.className = 'paint-stop-thumb';
+    thumb.tabIndex = 0;
+    thumb.setAttribute('role', 'slider');
+    thumb.setAttribute('aria-valuemin', '0');
+    thumb.setAttribute('aria-valuemax', '100');
+    let pointerId;
+    let grabOffset;
+
+    function setPosition(value) {
+      position.value = Math.min(100, Math.max(0, Number(value.toFixed(8))));
+      refreshPreview();
+    }
+
+    thumb.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || pointerId !== undefined) return;
+      const { left, width } = thumb.getBoundingClientRect();
+      grabOffset = event.clientX - (left + width / 2);
+      pointerId = event.pointerId;
+      event.preventDefault();
+      thumb.focus({ preventScroll: true });
+      thumb.setPointerCapture(pointerId);
+    });
+    thumb.addEventListener('pointermove', event => {
+      if (event.pointerId !== pointerId) return;
+      const { left, width } = stopSlider.getBoundingClientRect();
+      if (width) setPosition(Math.round((event.clientX - grabOffset - left) * 100 / width));
+    });
+    thumb.addEventListener('lostpointercapture', event => {
+      if (event.pointerId === pointerId) pointerId = undefined;
+    });
+    thumb.addEventListener('keydown', event => {
+      const value = readNumber(position);
+      const moves = {
+        ArrowLeft: value - 1, ArrowDown: value - 1, ArrowRight: value + 1, ArrowUp: value + 1,
+        PageDown: value - 10, PageUp: value + 10, Home: 0, End: 100,
+      };
+      if (!Object.hasOwn(moves, event.key)) return;
+      event.preventDefault();
+      setPosition(moves[event.key]);
+    });
+    return thumb;
+  }
+
+  function moveStop(row, before) {
+    if (before === row || before === row.nextElementSibling) return;
+    const positions = [...list.querySelectorAll('.stop-position')].map(field => field.value);
+    list.insertBefore(row, before);
+    list.querySelectorAll('.stop-position').forEach((field, index) => { field.value = positions[index]; });
+    refreshStops();
+    refreshPreview();
+    row.querySelector('.paint-reorder').focus();
+  }
+
+  function updateStopDrop(drag) {
+    drag.marker?.removeAttribute('data-drop');
+    drag.marker = undefined;
+    const rows = [...list.children];
+    drag.before = rows.find(row => {
+      const { top, height } = row.getBoundingClientRect();
+      return drag.y + drag.centerOffset < top + height / 2;
+    }) ?? null;
+    if (drag.before === drag.row || drag.before === drag.row.nextElementSibling) return;
+    drag.marker = drag.before ?? list.lastElementChild;
+    drag.marker.dataset.drop = drag.before ? 'before' : 'after';
+  }
+
+  function scrollStopDrag(drag) {
+    const { top, bottom } = body.getBoundingClientRect();
+    const step = Math.min(0, drag.y - top - 32) + Math.max(0, drag.y - bottom + 32);
+    const previous = body.scrollTop;
+    if (step) body.scrollTop += Math.max(-16, Math.min(16, step / 2));
+    if (body.scrollTop !== previous) updateStopDrop(drag);
+    drag.frame = requestAnimationFrame(() => scrollStopDrag(drag));
+  }
+
+  function endStopDrag() {
+    if (!stopDrag) return;
+    const { pointerId, row, marker, frame } = stopDrag;
+    stopDrag = undefined;
+    cancelAnimationFrame(frame);
+    marker?.removeAttribute('data-drop');
+    row.classList.remove('is-dragging');
+    if (list.hasPointerCapture(pointerId)) list.releasePointerCapture(pointerId);
   }
 
   function addStop(stop) {
@@ -284,6 +392,7 @@ export function createPaintEditor(onApply) {
     position.defaultValue = Number((stop.position * 100).toFixed(8));
     alpha.defaultValue = Number((stop.alpha * 100).toFixed(8));
     linkColor(picker, hex);
+    stopThumbs.set(row, createStopThumb(position));
     row.querySelector('.paint-remove').addEventListener('click', () => {
       const next = row.nextElementSibling ?? row.previousElementSibling;
       row.remove();
@@ -296,6 +405,7 @@ export function createPaintEditor(onApply) {
   }
 
   function loadGradient(paint) {
+    endStopDrag();
     angle.value = angleSlider.value = paint.angle;
     list.replaceChildren();
     paint.stops.forEach(addStop);
@@ -361,7 +471,7 @@ export function createPaintEditor(onApply) {
       form.elements.kind.value = paint.kind;
       refreshKind();
       dialog.showModal();
-      dialog.querySelector('.paint-body').scrollTop = 0;
+      body.scrollTop = 0;
     });
   }
 
@@ -380,6 +490,52 @@ export function createPaintEditor(onApply) {
       refreshPreview();
     });
   }
+
+  list.addEventListener('keydown', event => {
+    const handle = event.target.closest('.paint-reorder');
+    if (!handle || stopDrag || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    const row = handle.closest('.paint-stop');
+    const up = event.key === 'ArrowUp';
+    const neighbor = up ? row.previousElementSibling : row.nextElementSibling;
+    if (neighbor) moveStop(row, up ? neighbor : neighbor.nextElementSibling);
+  });
+  list.addEventListener('pointerdown', event => {
+    const handle = event.target.closest('.paint-reorder');
+    if (!handle || event.button !== 0 || stopDrag) return;
+    event.preventDefault();
+    handle.focus({ preventScroll: true });
+    list.setPointerCapture(event.pointerId);
+    const row = handle.closest('.paint-stop');
+    const { top, height } = row.getBoundingClientRect();
+    const startY = event.clientY;
+    stopDrag = { pointerId: event.pointerId, row, startY, centerOffset: top + height / 2 - startY };
+  });
+  list.addEventListener('pointermove', event => {
+    const drag = stopDrag;
+    if (event.pointerId !== drag?.pointerId) return;
+    drag.y = event.clientY;
+    if (!drag.frame) {
+      if (Math.abs(drag.y - drag.startY) < 4) return;
+      drag.row.classList.add('is-dragging');
+      drag.frame = requestAnimationFrame(() => scrollStopDrag(drag));
+    }
+    updateStopDrop(drag);
+  });
+  list.addEventListener('pointerup', event => {
+    const drag = stopDrag;
+    if (event.pointerId !== drag?.pointerId) return;
+    endStopDrag();
+    if (drag.frame) moveStop(drag.row, drag.before);
+  });
+  list.addEventListener('lostpointercapture', event => {
+    if (event.pointerId === stopDrag?.pointerId) endStopDrag();
+  });
+  dialog.addEventListener('cancel', event => {
+    if (!stopDrag) return;
+    event.preventDefault();
+    endStopDrag();
+  });
 
   add.addEventListener('click', () => {
     const stops = readStops();
@@ -431,6 +587,7 @@ export function createPaintEditor(onApply) {
   find('paint-cancel').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
+    endStopDrag();
     pendingImage = imageDraft = undefined;
     fileInput.value = '';
     urlInput.value = '';

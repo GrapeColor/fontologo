@@ -1,6 +1,6 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=2';
 import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=16';
-import { createPaintEditor } from './paint-editor.js?v=10';
+import { createPaintEditor } from './paint-editor.js?v=15';
 import { openAssets, readPreference, writePreference } from './settings.js';
 
 const find = (id) => document.getElementById(id);
@@ -61,21 +61,27 @@ const theme = find('theme');
 const themeColor = document.querySelector('meta[name="theme-color"]');
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 const tooltip = find('tooltip');
+const tooltipObserver = new MutationObserver(updateTooltip);
 let tooltipTarget;
 let preferredTheme;
 
+function tooltipControl(target) {
+  return target.control ?? target.querySelector('button') ?? target;
+}
+
 function hideTooltip() {
   if (!tooltipTarget) return;
-  (tooltipTarget.control ?? tooltipTarget).removeAttribute('aria-describedby');
+  tooltipObserver.disconnect();
+  tooltipControl(tooltipTarget).removeAttribute('aria-describedby');
   tooltipTarget = undefined;
   tooltip.hidden = true;
 }
 
 function positionTooltip(target) {
   const bounds = target.getBoundingClientRect();
-  const inspector = target.closest('.inspector')?.getBoundingClientRect();
-  const visibleTop = inspector?.top ?? 0;
-  const visibleBottom = inspector?.bottom ?? document.documentElement.clientHeight;
+  const scrollArea = target.closest('.inspector, .paint-body')?.getBoundingClientRect();
+  const visibleTop = scrollArea?.top ?? 0;
+  const visibleBottom = scrollArea?.bottom ?? document.documentElement.clientHeight;
   if (bounds.bottom <= visibleTop || bounds.top >= visibleBottom) {
     hideTooltip();
     return;
@@ -90,41 +96,54 @@ function positionTooltip(target) {
   tooltip.style.setProperty('--tooltip-arrow', `${Math.max(9, Math.min(center - left, width - 9))}px`);
 }
 
+function updateTooltip() {
+  tooltip.firstElementChild.textContent = tooltipTarget.dataset.tooltip;
+  positionTooltip(tooltipTarget);
+}
+
 function showTooltip(target) {
   hideTooltip();
   tooltipTarget = target;
-  tooltip.firstElementChild.textContent = target.dataset.tooltip;
+  const container = target.closest('dialog') ?? document.body;
+  if (tooltip.parentElement !== container) container.append(tooltip);
+  tooltipObserver.observe(target, { attributeFilter: ['data-tooltip'] });
   tooltip.hidden = false;
-  (target.control ?? target).setAttribute('aria-describedby', tooltip.id);
-  positionTooltip(target);
+  tooltipControl(target).setAttribute('aria-describedby', tooltip.id);
+  updateTooltip();
 }
 
-for (const target of document.querySelectorAll('[data-tooltip]')) {
-  target.addEventListener('pointerenter', (event) => {
-    if (event.pointerType !== 'touch') showTooltip(target);
-  });
-  target.addEventListener('pointerleave', (event) => {
-    if (tooltipTarget !== target || tooltip.contains(event.relatedTarget)) return;
-    if (!(target.control ?? target).matches(':focus-visible')) hideTooltip();
-  });
-  target.addEventListener('focusin', (event) => {
-    if (event.target.matches(':focus-visible')) showTooltip(target);
-  });
-  target.addEventListener('focusout', () => {
-    if (tooltipTarget === target && !target.matches(':hover')) hideTooltip();
-  });
-}
+document.addEventListener('pointerenter', (event) => {
+  if (event.pointerType !== 'touch' && event.target.matches?.('[data-tooltip]')) showTooltip(event.target);
+}, true);
+document.addEventListener('pointerleave', (event) => {
+  if (tooltipTarget !== event.target || tooltip.contains(event.relatedTarget)) return;
+  if (!tooltipControl(tooltipTarget).matches(':focus-visible')) hideTooltip();
+}, true);
+document.addEventListener('focusin', (event) => {
+  const target = event.target.closest('[data-tooltip]');
+  if (target && event.target.matches(':focus-visible')) showTooltip(target);
+});
+document.addEventListener('focusout', (event) => {
+  const target = event.target.closest('[data-tooltip]');
+  if (target && tooltipTarget === target && !target.matches(':hover')) hideTooltip();
+});
+paintDialog.addEventListener('click', (event) => {
+  if (tooltipTarget?.contains(event.target) && event.target.closest('button')) hideTooltip();
+}, true);
+paintDialog.addEventListener('close', () => {
+  if (paintDialog.contains(tooltipTarget)) hideTooltip();
+});
 
 tooltip.addEventListener('pointerleave', (event) => {
   if (!tooltipTarget || tooltipTarget.contains(event.relatedTarget)) return;
-  if (!(tooltipTarget.control ?? tooltipTarget).matches(':focus-visible')) hideTooltip();
+  if (!tooltipControl(tooltipTarget).matches(':focus-visible')) hideTooltip();
 });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') hideTooltip();
 });
 window.addEventListener('scroll', (event) => {
   if (!tooltipTarget || !event.target.contains?.(tooltipTarget)) return;
-  if ((tooltipTarget.control ?? tooltipTarget).matches(':focus-visible')) positionTooltip(tooltipTarget);
+  if (tooltipControl(tooltipTarget).matches(':focus-visible')) positionTooltip(tooltipTarget);
   else hideTooltip();
 }, { capture: true, passive: true });
 window.addEventListener('resize', hideTooltip);
@@ -142,7 +161,6 @@ function applyTheme() {
   themeColor.content = dark ? '#252525' : '#fffefa';
   theme.setAttribute('aria-pressed', String(dark));
   theme.dataset.tooltip = dark ? 'ライトテーマに切り替え' : 'ダークテーマに切り替え';
-  if (tooltipTarget === theme) showTooltip(theme);
 }
 
 applyTheme();
@@ -245,6 +263,21 @@ function restorePreferences() {
   if (['image', 'font', 'both'].includes(layout)) manualLayoutMode = layout;
   const zoom = readPreference('zoom');
   if (Number.isFinite(zoom) && zoom >= minZoom) manualZoom = zoom;
+}
+
+function restorePanels() {
+  const observer = new MutationObserver(changes => {
+    for (const { target: panel } of changes) {
+      writePreference('panel:' + panel.id, panel.open);
+    }
+  });
+  for (const panel of form.querySelectorAll('details[id]')) {
+    const open = readPreference('panel:' + panel.id);
+    if (typeof open === 'boolean' && !panel.querySelector(':scope > summary[tabindex="-1"]')) {
+      panel.open = open;
+    }
+    observer.observe(panel, { attributes: true, attributeFilter: ['open'] });
+  }
 }
 
 function captureEdit() {
@@ -917,6 +950,7 @@ try {
 savedPaints = paints.snapshot();
 savedFonts = fonts;
 refreshEditor();
+restorePanels();
 history.push(captureEdit());
 updateHistoryButtons();
 editingAreas.forEach(area => { area.inert = false; });
