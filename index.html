@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=30">
-  <script type="module" src="./app.js?v=29"></script>
+  <link rel="stylesheet" href="./styles.css?v=33">
+  <script type="module" src="./app.js?v=30"></script>
 </head>
 <body>
   <header class="topbar">
@@ -21,7 +21,12 @@
       <button type="button" id="theme" class="ghost theme-toggle" aria-label="ダークテーマ" aria-pressed="false" data-tooltip="ダークテーマに切り替え">
         <span class="theme-icon" aria-hidden="true"></span>
       </button>
-      <button type="button" id="reset" class="ghost">リセット</button>
+      <button type="button" id="reset" class="ghost">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>
+        </svg>
+        <span>クリア</span>
+      </button>
       <button type="button" id="undo" class="ghost history-button" aria-label="元に戻す" aria-keyshortcuts="Control+Z Meta+Z" data-tooltip="元に戻す" disabled>
         <span aria-hidden="true">↶</span>
       </button>
@@ -212,10 +217,10 @@
         <details class="panel" aria-labelledby="layout-title" open>
           <summary><h3 id="layout-title">レイアウト</h3></summary>
           <div class="panel-content">
-            <div class="segments layout-mode" role="radiogroup" aria-label="サイズの指定方法">
-              <label><input type="radio" name="layoutMode" value="image"><span>画像サイズ指定</span></label>
-              <label><input type="radio" name="layoutMode" value="font" checked><span>文字サイズ指定</span></label>
-              <label><input type="radio" name="layoutMode" value="both"><span>両方指定</span></label>
+            <div class="segments layout-mode" role="radiogroup" aria-label="固定するサイズ">
+              <label><input type="radio" name="layoutMode" value="image"><span>画像サイズ固定</span></label>
+              <label><input type="radio" name="layoutMode" value="font" checked><span>文字サイズ固定</span></label>
+              <label><input type="radio" name="layoutMode" value="both"><span>両方固定</span></label>
             </div>
             <fieldset class="pair layout-fields" id="image-size-fields" aria-label="画像サイズ" disabled hidden>
               <label for="width">幅
@@ -311,8 +316,8 @@
             </details>
           </div>
         </details>
-        <details class="panel" aria-labelledby="outline-title" open>
-          <summary aria-labelledby="outline-title">
+        <details class="panel" aria-labelledby="outline-title">
+          <summary aria-labelledby="outline-title" tabindex="-1">
             <span class="panel-title" id="outline-title">縁取り</span>
             <label class="checkbox-label"><input type="checkbox" id="outline-enabled" name="outlineEnabled" aria-label="縁取りを有効にする" aria-controls="outline-controls">有効</label>
           </summary>
@@ -334,8 +339,8 @@
             </div>
           </fieldset>
         </details>
-        <details class="panel" aria-labelledby="shadow-title" open>
-          <summary aria-labelledby="shadow-title">
+        <details class="panel" aria-labelledby="shadow-title">
+          <summary aria-labelledby="shadow-title" tabindex="-1">
             <span class="panel-title" id="shadow-title">影</span>
             <label class="checkbox-label"><input type="checkbox" id="shadow-enabled" name="shadowEnabled" aria-label="影を有効にする" aria-controls="shadow-controls">有効</label>
           </summary>

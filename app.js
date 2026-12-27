@@ -497,6 +497,10 @@ fontUrl.addEventListener('keydown', (event) => {
 function refreshEffectControls(name) {
   const enabled = fields[name + 'Enabled'].checked;
   const controls = find(name + '-controls');
+  const panel = controls.parentElement;
+  const summary = panel.querySelector('summary');
+  if (!enabled || controls.disabled) panel.open = enabled;
+  summary.tabIndex = enabled ? 0 : -1;
   controls.hidden = !enabled;
   controls.disabled = !enabled;
 }
@@ -566,7 +570,11 @@ function changePaddingMode() {
 }
 
 for (const name of textEffects) {
-  fields[name + 'Enabled'].addEventListener('input', () => refreshEffectControls(name));
+  const checkbox = fields[name + 'Enabled'];
+  checkbox.addEventListener('input', () => refreshEffectControls(name));
+  checkbox.closest('summary').addEventListener('click', (event) => {
+    if (!checkbox.checked && !event.target.closest('.checkbox-label')) event.preventDefault();
+  });
 }
 
 for (const slider of form.querySelectorAll('[data-target]')) {
