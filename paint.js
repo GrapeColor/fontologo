@@ -4,6 +4,11 @@ export const defaultPatternCoverage = {
   dots: 19.635,
 };
 
+export function gradientStops({ stops, opacity = 100 }) {
+  return stops.map(stop => ({ ...stop, alpha: stop.alpha * (opacity / 100) }))
+    .sort((a, b) => a.position - b.position);
+}
+
 export function patternPath({ pattern, coverage }) {
   const fraction = coverage / 100;
   if (fraction === 0) return '';
@@ -32,19 +37,18 @@ export function patternPath({ pattern, coverage }) {
   }
 }
 
-export function patternTile(paint) {
-  const { colors, baseAlpha, inkAlpha } = paint;
-  return `<rect width="1" height="1" fill="${colors[0]}" fill-opacity="${baseAlpha}"/><path d="${patternPath(paint)}" fill="${colors[1]}" fill-opacity="${inkAlpha}"/>`;
+export function svgPattern(paint, id, x, y, size = paint.size) {
+  const { colors, baseAlpha, inkAlpha, angle = 0 } = paint;
+  const transform = angle ? ` patternTransform="rotate(${angle} ${x} ${y})"` : '';
+  return `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1 1"${transform}><rect width="1" height="1" fill="${colors[0]}" fill-opacity="${baseAlpha}"/><path d="${patternPath(paint)}" fill="${colors[1]}" fill-opacity="${inkAlpha}"/></pattern>`;
 }
 
 export function imagePlacement({ image, zoom = 1, x = 0, y = 0 }, width, height) {
   const scale = zoom * Math.max(width / image.naturalWidth, height / image.naturalHeight);
-  const imageWidth = image.naturalWidth * scale;
-  const imageHeight = image.naturalHeight * scale;
   return {
-    left: (width - imageWidth) / 2 + width * x,
-    top: (height - imageHeight) / 2 + height * y,
-    width: imageWidth,
-    height: imageHeight,
+    centerX: width * (0.5 + x),
+    centerY: height * (0.5 + y),
+    width: image.naturalWidth * scale,
+    height: image.naturalHeight * scale,
   };
 }

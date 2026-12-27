@@ -1,4 +1,4 @@
-import { defaultPatternCoverage, patternTile } from './paint.js?v=4';
+import { defaultPatternCoverage, gradientStops, svgPattern } from './paint.js?v=8';
 import { updateSliderProgress } from './slider.js';
 
 const rainbowColors = {
@@ -34,13 +34,13 @@ function swatchBackground(paint) {
     case 'solid':
       return color(paint);
     case 'gradient': {
-      const stops = [...paint.stops].sort((a, b) => a.position - b.position);
+      const stops = gradientStops(paint);
       return `linear-gradient(${paint.angle}deg, ${stops.map(stop => color(stop) + ' ' + (stop.position * 100) + '%').join(', ')})`;
     }
     case 'pattern': {
-      const tile = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">${patternTile(paint)}</svg>`;
       const size = Math.sqrt(8 * paint.size);
-      return `url("data:image/svg+xml,${encodeURIComponent(tile)}") 0 0 / ${size}px ${size}px`;
+      const swatch = `<svg xmlns="http://www.w3.org/2000/svg">${svgPattern(paint, 'swatch', 0, 0, size)}<rect width="100%" height="100%" fill="url(#swatch)"/></svg>`;
+      return `url("data:image/svg+xml,${encodeURIComponent(swatch)}") 0 0 / 100% 100% no-repeat`;
     }
     case 'image':
       return paint.underlay.enabled ? color({ hex: paint.underlay.hex, alpha: paint.alpha }) : 'transparent';
@@ -65,6 +65,7 @@ function updateSwatch(swatch, paint) {
   thumbnail.style.left = (0.5 + paint.x) * 100 + '%';
   thumbnail.style.top = (0.5 + paint.y) * 100 + '%';
   thumbnail.style.opacity = paint.alpha;
+  thumbnail.style.setProperty('--image-rotation', (paint.rotation ?? 0) + 'deg');
 }
 
 function readNumber(input) {
@@ -160,7 +161,7 @@ export function createPaintEditor(compositeFields, onApply) {
   const solidHex = find('solid-hex');
   const solidAlpha = find('solid-alpha');
   const angle = find('paint-angle');
-  const angleSlider = find('paint-angle-slider');
+  const gradientOpacity = find('gradient-opacity');
   const stopSlider = find('paint-stop-slider');
   const stopThumbs = new WeakMap();
   const list = find('paint-stops');
@@ -168,6 +169,7 @@ export function createPaintEditor(compositeFields, onApply) {
   const add = find('paint-add');
   const template = find('paint-stop-template');
   const patternType = find('pattern-type');
+  const patternAngle = find('pattern-angle');
   const patternSize = find('pattern-size');
   const patternCoverage = find('pattern-coverage');
   const patternBase = find('pattern-base');
@@ -183,6 +185,8 @@ export function createPaintEditor(compositeFields, onApply) {
   const imageX = find('image-x');
   const imageY = find('image-y');
   const imageZoom = find('image-zoom');
+  const imageRotation = find('image-rotation');
+  const imageRotationSlider = find('image-rotation-slider');
   const imageBase = find('image-base');
   const imageBaseHex = find('image-base-hex');
   const imageBackgroundEnabled = find('image-background-enabled');
@@ -200,12 +204,16 @@ export function createPaintEditor(compositeFields, onApply) {
   function updateButton(button, paint) {
     const value = button.querySelector('.paint-value');
     switch (paint.kind) {
-      case 'gradient':
-        value.textContent = paint.stops.length + '色 · ' + paint.angle + '°';
+      case 'gradient': {
+        const opacity = Number((paint.opacity ?? 100).toFixed(3));
+        value.textContent = `${paint.stops.length}色 · ${opacity}%`;
         break;
-      case 'pattern':
-        value.textContent = '模様';
+      }
+      case 'pattern': {
+        const type = [...patternType.options].find(option => option.value === paint.pattern);
+        value.textContent = `${type?.label ?? '模様'} · ${paint.size}px`;
         break;
+      }
       default: {
         const percent = Number((paint.alpha * 100).toFixed(3)) + '%';
         value.textContent = (paint.kind === 'solid' ? paint.hex : '画像') + ' · ' + percent;
@@ -234,6 +242,7 @@ export function createPaintEditor(compositeFields, onApply) {
           return [name, {
             ...paint,
             image: await decodeImage(paint.src),
+            rotation: paint.rotation ?? 0,
             underlay: {
               hex: paint.underlay?.hex ?? imageBase.defaultValue,
               enabled: paint.underlay?.enabled ?? true,
@@ -242,10 +251,15 @@ export function createPaintEditor(compositeFields, onApply) {
         }
         if (paint?.kind === 'pattern') {
           const { alpha = 1, baseAlpha = 1, inkAlpha = 1,
-            coverage = defaultPatternCoverage[paint.pattern], ...pattern } = paint;
-          return [name, { ...pattern, baseAlpha: baseAlpha * alpha, inkAlpha: inkAlpha * alpha, coverage }];
+            coverage = defaultPatternCoverage[paint.pattern], angle = 0, ...pattern } = paint;
+          return [name, { ...pattern, baseAlpha: baseAlpha * alpha, inkAlpha: inkAlpha * alpha, coverage, angle }];
         }
-        if (['solid', 'gradient'].includes(paint?.kind)) return [name, paint];
+        if (paint?.kind === 'gradient') {
+          const { transparency = 0, ...gradient } = paint;
+          const opacity = gradient.opacity ?? Number((100 - transparency).toFixed(12));
+          return [name, { ...gradient, opacity }];
+        }
+        if (paint?.kind === 'solid') return [name, paint];
       } catch (error) {
         console.warn('Could not restore image paint', error);
       }
@@ -268,7 +282,7 @@ export function createPaintEditor(compositeFields, onApply) {
       case 'solid':
         return { kind, hex: readColor(solidPicker, solidHex), alpha: readNumber(solidAlpha) / 100 };
       case 'gradient':
-        return { kind, angle: readNumber(angle), stops: readStops() };
+        return { kind, angle: readNumber(angle), stops: readStops(), opacity: readNumber(gradientOpacity) };
       case 'pattern':
         return {
           kind,
@@ -278,6 +292,7 @@ export function createPaintEditor(compositeFields, onApply) {
           baseAlpha: readNumber(patternBaseAlpha) / 100,
           inkAlpha: readNumber(patternInkAlpha) / 100,
           coverage: readNumber(patternCoverage),
+          angle: readNumber(patternAngle),
         };
       case 'image':
         return {
@@ -287,6 +302,7 @@ export function createPaintEditor(compositeFields, onApply) {
           x: readNumber(imageX) / 100,
           y: readNumber(imageY) / 100,
           zoom: readNumber(imageZoom) / 100,
+          rotation: readNumber(imageRotation),
           underlay: { hex: imageBase.value, enabled: imageBackgroundEnabled.checked },
         };
     }
@@ -446,8 +462,7 @@ export function createPaintEditor(compositeFields, onApply) {
 
   function loadGradient(paint) {
     endStopDrag();
-    angle.value = angleSlider.value = paint.angle;
-    updateSliderProgress(angleSlider);
+    angle.value = paint.angle;
     list.replaceChildren();
     paint.stops.forEach(addStop);
     refreshStops();
@@ -496,13 +511,15 @@ export function createPaintEditor(compositeFields, onApply) {
       const solid = paint.kind === 'solid' ? paint : { hex, alpha: Number(button.dataset.alpha) / 100 };
       const pattern = paint.kind === 'pattern' ? paint : {
         pattern: 'stripes', size: 32, colors: ['#FFFFFF', '#3158D4'], baseAlpha: 1, inkAlpha: 1,
-        coverage: defaultPatternCoverage.stripes,
+        coverage: defaultPatternCoverage.stripes, angle: 0,
       };
       solidPicker.value = solidHex.value = solid.hex;
       solidAlpha.value = solid.alpha * 100;
       const second = solid.hex === gradientPresets.pair[1] ? gradientPresets.pair[0] : gradientPresets.pair[1];
       loadGradient(paint.kind === 'gradient' ? paint : gradientPaint([solid.hex, second]));
+      gradientOpacity.value = paint.kind === 'gradient' ? paint.opacity : 100;
       patternType.value = pattern.pattern;
+      patternAngle.value = pattern.angle;
       patternSize.value = pattern.size;
       patternCoverage.defaultValue = defaultPatternCoverage[pattern.pattern];
       patternCoverage.value = pattern.coverage;
@@ -518,6 +535,8 @@ export function createPaintEditor(compositeFields, onApply) {
       imageX.value = (imageDraft?.x ?? 0) * 100;
       imageY.value = (imageDraft?.y ?? 0) * 100;
       imageZoom.value = (imageDraft?.zoom ?? 1) * 100;
+      imageRotation.value = imageRotationSlider.value = imageDraft?.rotation ?? 0;
+      updateSliderProgress(imageRotationSlider);
       imageBase.value = imageBaseHex.value = (imageDraft?.underlay.hex ?? imageBase.defaultValue).toUpperCase();
       imageBackgroundEnabled.checked = imageDraft?.underlay.enabled ?? false;
       updateImageBaseInputs();
@@ -626,13 +645,13 @@ export function createPaintEditor(compositeFields, onApply) {
     refreshPreview();
     field.focus();
   });
-  angleSlider.addEventListener('input', () => {
-    angle.value = angleSlider.value;
-    updateSliderProgress(angleSlider);
+  imageRotationSlider.addEventListener('input', () => {
+    imageRotation.value = imageRotationSlider.value;
+    updateSliderProgress(imageRotationSlider);
   });
-  angle.addEventListener('input', () => {
-    angleSlider.value = readNumber(angle);
-    updateSliderProgress(angleSlider);
+  imageRotation.addEventListener('input', () => {
+    imageRotationSlider.value = readNumber(imageRotation);
+    updateSliderProgress(imageRotationSlider);
   });
   fileInput.addEventListener('change', () => {
     const file = fileInput.files[0];

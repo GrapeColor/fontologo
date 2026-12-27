@@ -1,4 +1,4 @@
-import { imagePlacement, patternPath, patternTile } from './paint.js?v=4';
+import { gradientStops, imagePlacement, patternPath, svgPattern } from './paint.js?v=8';
 
 const autoFontSize = 100;
 const cutoutPaint = { kind: 'solid', hex: '#ffffff', alpha: 1 };
@@ -32,7 +32,9 @@ function textEffects({ outline, shadow, flipHorizontal, flipVertical }) {
 }
 
 function visiblePaint(paint) {
-  if (paint.kind === 'gradient') return paint.stops.some(stop => stop.alpha > 0);
+  if (paint.kind === 'gradient') {
+    return (paint.opacity ?? 100) > 0 && paint.stops.some(stop => stop.alpha > 0);
+  }
   if (paint.kind === 'pattern') return paint.baseAlpha > 0 || (paint.inkAlpha > 0 && paint.coverage > 0);
   return paint.alpha > 0;
 }
@@ -407,13 +409,9 @@ function textGradientLine(geometry, bounds, angle) {
   };
 }
 
-function orderedStops(paint) {
-  return [...paint.stops].sort((a, b) => a.position - b.position);
-}
-
 function canvasGradient(ctx, paint, line) {
   const gradient = ctx.createLinearGradient(line.x1, line.y1, line.x2, line.y2);
-  for (const { hex, alpha, position } of orderedStops(paint)) {
+  for (const { hex, alpha, position } of gradientStops(paint)) {
     gradient.addColorStop(position, `rgb(${Number.parseInt(hex.slice(1, 3), 16)} ${Number.parseInt(hex.slice(3, 5), 16)} ${Number.parseInt(hex.slice(5, 7), 16)} / ${alpha})`);
   }
   return gradient;
@@ -433,7 +431,9 @@ function drawImagePaint(ctx, paint, { left, top, right, bottom }) {
     ctx.fillStyle = paint.underlay.hex;
     ctx.fillRect(left, top, width, height);
   }
-  ctx.drawImage(paint.image, left + placement.left, top + placement.top, placement.width, placement.height);
+  ctx.translate(left + placement.centerX, top + placement.centerY);
+  ctx.rotate((paint.rotation ?? 0) * Math.PI / 180);
+  ctx.drawImage(paint.image, -placement.width / 2, -placement.height / 2, placement.width, placement.height);
   ctx.restore();
 }
 
@@ -456,7 +456,7 @@ function fillSurface(ctx, paint, bounds, region = bounds) {
     tile.fill(new Path2D(patternPath(paint)));
     const pattern = ctx.createPattern(patternCanvas, 'repeat');
     const scale = paint.size / patternCanvas.width;
-    pattern.setTransform({ a: scale, d: scale, e: left, f: top });
+    pattern.setTransform(new DOMMatrix().translateSelf(left, top).rotateSelf(paint.angle ?? 0).scaleSelf(scale));
     ctx.fillStyle = pattern;
   } else {
     ctx.fillStyle = paint.kind === 'solid' ? paint.hex : canvasGradient(ctx, paint, gradientLine(bounds, paint.angle));
@@ -728,7 +728,7 @@ function coordinate(value) {
 
 function svgGradient(id, paint, line) {
   const { x1, y1, x2, y2 } = line;
-  const stops = orderedStops(paint).map(({ hex, alpha, position }) =>
+  const stops = gradientStops(paint).map(({ hex, alpha, position }) =>
     `      <stop offset="${position}" stop-color="${hex}" stop-opacity="${alpha}"/>`
   ).join('\n');
   return `    <linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${coordinate(x1)}" y1="${coordinate(y1)}" x2="${coordinate(x2)}" y2="${coordinate(y2)}">
@@ -763,16 +763,18 @@ export function createLogoSvg(design, geometry) {
 
   function svgSurface(paint, id, bounds, region = bounds, mask = '') {
     if (paint.kind === 'image') {
-      const placement = imagePlacement(paint, bounds.right - bounds.left, bounds.bottom - bounds.top);
+      const { centerX, centerY, width, height } = imagePlacement(paint, bounds.right - bounds.left, bounds.bottom - bounds.top);
       const base = paint.underlay && paint.underlay.enabled !== false && paint.alpha > 0
         ? `<rect width="100%" height="100%" fill="${paint.underlay.hex}" fill-opacity="${paint.alpha}"/>`
         : '';
-      return `<g${mask}><svg ${svgRegion(bounds)} overflow="hidden">${base}<image x="${coordinate(placement.left)}" y="${coordinate(placement.top)}" width="${coordinate(placement.width)}" height="${coordinate(placement.height)}" href="${paint.src}" preserveAspectRatio="none" opacity="${paint.alpha}"/></svg></g>`;
+      const rotation = paint.rotation
+        ? ` transform="rotate(${paint.rotation} ${coordinate(centerX)} ${coordinate(centerY)})"`
+        : '';
+      return `<g${mask}><svg ${svgRegion(bounds)} overflow="hidden">${base}<image x="${coordinate(centerX - width / 2)}" y="${coordinate(centerY - height / 2)}" width="${coordinate(width)}" height="${coordinate(height)}" href="${paint.src}" preserveAspectRatio="none" opacity="${paint.alpha}"${rotation}/></svg></g>`;
     }
     let fill;
     if (paint.kind === 'pattern') {
-      const { size } = paint;
-      definitions.push(`    <pattern id="${id}" patternUnits="userSpaceOnUse" x="${coordinate(bounds.left)}" y="${coordinate(bounds.top)}" width="${size}" height="${size}" viewBox="0 0 1 1">${patternTile(paint)}</pattern>\n`);
+      definitions.push(`    ${svgPattern(paint, id, coordinate(bounds.left), coordinate(bounds.top))}\n`);
       fill = `fill="url(#${id})"`;
     } else {
       fill = svgFill(paint, id, () => gradientLine(bounds, paint.angle));

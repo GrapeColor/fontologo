@@ -1,16 +1,16 @@
 const scope = self.registration.scope;
 const cachePrefix = 'fontologo:' + scope + ':';
-const cacheName = cachePrefix + 'v96';
+const cacheName = cachePrefix + 'v104';
 const indexUrl = new URL('index.html', scope).href;
 const appFiles = new Set([
-  'app.js?v=55',
+  'app.js?v=62',
   'fonts.js?v=2',
   'settings.js',
   'slider.js',
-  'render.js?v=22',
-  'paint-editor.js?v=27',
-  'paint.js?v=4',
-  'styles.css?v=55',
+  'render.js?v=26',
+  'paint-editor.js?v=34',
+  'paint.js?v=8',
+  'styles.css?v=59',
   'manifest.webmanifest',
   'icon.svg',
   'icons/app-icon.svg',

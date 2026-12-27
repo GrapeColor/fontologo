@@ -1,6 +1,6 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=2';
-import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=22';
-import { createPaintEditor } from './paint-editor.js?v=27';
+import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=26';
+import { createPaintEditor } from './paint-editor.js?v=34';
 import { openAssets, readPreference, writePreference } from './settings.js';
 import { updateSliderProgress } from './slider.js';
 
