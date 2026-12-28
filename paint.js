@@ -173,12 +173,12 @@ export function svgPattern(paint, id, x, y, size = paint.size) {
     </pattern>`;
 }
 
-export function imagePlacement({ image, zoom = 1, x = 0, y = 0 }, width, height) {
+export function imagePlacement({ image, zoom = 1, stretch = 100, x = 0, y = 0 }, width, height) {
   const scale = zoom * Math.max(width / image.naturalWidth, height / image.naturalHeight);
   return {
     centerX: width * (0.5 + x),
     centerY: height * (0.5 + y),
-    width: image.naturalWidth * scale,
+    width: image.naturalWidth * scale * (stretch / 100),
     height: image.naturalHeight * scale,
   };
 }

@@ -1,5 +1,5 @@
-import { defaultPatternCoverage, gradientStops, patternBaseRotation, svgPattern } from './paint.js?v=17';
-import { bindRangeWheel, bindWheelStep, updateSliderProgress } from './slider.js?v=10';
+import { defaultPatternCoverage, gradientStops, patternBaseRotation, svgPattern } from './paint.js?v=18';
+import { bindWheelStep } from './slider.js?v=10';
 
 const rainbowColors = {
   '赤': '#E73946',
@@ -74,7 +74,10 @@ function updateSwatch(swatch, paint) {
     thumbnail.src = paint.src;
   }
   const aspect = paint.image.naturalWidth / paint.image.naturalHeight;
-  thumbnail.style.width = `max(${paint.zoom * 100}%, ${paint.zoom * aspect * 100}cqh)`;
+  const stretch = (paint.stretch ?? 100) / 100;
+  const width = paint.zoom * stretch * 100;
+  thumbnail.style.width = `max(${width}%, ${width * aspect}cqh)`;
+  thumbnail.style.aspectRatio = aspect * stretch;
   thumbnail.style.left = (0.5 + paint.x) * 100 + '%';
   thumbnail.style.top = (0.5 + paint.y) * 100 + '%';
   thumbnail.style.opacity = paint.alpha;
@@ -205,8 +208,8 @@ export function createPaintEditor(compositeFields, onApply) {
   const imageX = find('image-x');
   const imageY = find('image-y');
   const imageZoom = find('image-zoom');
+  const imageStretch = find('image-stretch');
   const imageRotation = find('image-rotation');
-  const imageRotationSlider = find('image-rotation-slider');
   const imageBase = find('image-base');
   const imageBaseHex = find('image-base-hex');
   const imageBackgroundEnabled = find('image-background-enabled');
@@ -263,6 +266,7 @@ export function createPaintEditor(compositeFields, onApply) {
           return [name, {
             ...paint,
             image: await decodeImage(paint.src),
+            stretch: paint.stretch ?? Number(imageStretch.defaultValue),
             rotation: paint.rotation ?? 0,
             underlay: {
               hex: paint.underlay?.hex ?? imageBase.defaultValue,
@@ -340,6 +344,7 @@ export function createPaintEditor(compositeFields, onApply) {
           x: readNumber(imageX) / 100,
           y: readNumber(imageY) / 100,
           zoom: readNumber(imageZoom) / 100,
+          stretch: readNumber(imageStretch),
           rotation: readNumber(imageRotation),
           underlay: { hex: imageBase.value, enabled: imageBackgroundEnabled.checked },
         };
@@ -593,8 +598,8 @@ export function createPaintEditor(compositeFields, onApply) {
       imageX.value = (imageDraft?.x ?? 0) * 100;
       imageY.value = (imageDraft?.y ?? 0) * 100;
       imageZoom.value = (imageDraft?.zoom ?? 1) * 100;
-      imageRotation.value = imageRotationSlider.value = imageDraft?.rotation ?? 0;
-      updateSliderProgress(imageRotationSlider);
+      imageStretch.value = imageDraft?.stretch ?? imageStretch.defaultValue;
+      imageRotation.value = imageDraft?.rotation ?? 0;
       imageBase.value = imageBaseHex.value = (imageDraft?.underlay.hex ?? imageBase.defaultValue).toUpperCase();
       imageBackgroundEnabled.checked = imageDraft?.underlay.enabled ?? false;
       updateImageBaseInputs();
@@ -713,15 +718,6 @@ export function createPaintEditor(compositeFields, onApply) {
     refreshStops();
     refreshPreview();
     field.focus();
-  });
-  bindRangeWheel(imageRotationSlider);
-  imageRotationSlider.addEventListener('input', () => {
-    imageRotation.value = imageRotationSlider.value;
-    updateSliderProgress(imageRotationSlider);
-  });
-  imageRotation.addEventListener('input', () => {
-    imageRotationSlider.value = readNumber(imageRotation);
-    updateSliderProgress(imageRotationSlider);
   });
   fileInput.addEventListener('change', () => {
     const file = fileInput.files[0];

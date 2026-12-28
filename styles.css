@@ -818,8 +818,7 @@ input[type="number"] { touch-action: manipulation; }
 .paint-options input[type="file"] { width: 100%; }
 .paint-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .paint-presets button { display: inline-flex; align-items: center; gap: 6px; }
-.paint-direction { display: grid; grid-template-columns: auto minmax(0, 1fr) 72px; align-items: center; gap: 10px; }
-.paint-direction :disabled, .paint-stop :disabled { opacity: .55; }
+.paint-stop :disabled { opacity: .55; }
 #paint-stop-slider {
   position: relative;
   height: 34px;

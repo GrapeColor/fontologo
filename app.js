@@ -1,7 +1,7 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=3';
 import { createFontPicker } from './font-picker.js?v=11';
-import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=38';
-import { createPaintEditor } from './paint-editor.js?v=60';
+import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=39';
+import { createPaintEditor } from './paint-editor.js?v=62';
 import { openAssets, readPreference, writePreference } from './settings.js';
 import { bindRangeWheel, bindWheelStep, enableNumberSliders, stepSliderValue, updateSliderProgress } from './slider.js?v=10';
 
@@ -742,7 +742,7 @@ for (const name of textEffects) {
   });
 }
 
-enableNumberSliders(field => pairedNumbers.has(field.id) || field.matches('#image-rotation, .stop-position'));
+enableNumberSliders(field => pairedNumbers.has(field.id) || field.matches('.stop-position'));
 
 for (const slider of editorSliders) {
   const number = find(slider.dataset.target);
