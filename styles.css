@@ -502,7 +502,7 @@ button:disabled { cursor: wait; opacity: .65; }
   border-radius: 7px;
   background: var(--tint);
 }
-.segments label { display: flex; cursor: pointer; min-width: 0; }
+.segments label { position: relative; display: flex; cursor: pointer; min-width: 0; }
 .segments span:not(.sr-only) {
   min-width: 33px;
   padding: 4px 8px;
