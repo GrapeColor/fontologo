@@ -1082,7 +1082,12 @@ async function exportImage(action) {
       report(status, 'このブラウザーでは WebP で保存できません。PNG または SVG を選んでください。', true);
       return;
     }
-    const filename = 'fontologo-' + width + 'x' + height + '.' + format;
+    const prefix = design.text
+      .replace(/\r\n?|\n/g, '_')
+      .replace(/\s+/g, ' ')
+      .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
+      .replace(/^[ .]+|[ .]+$/g, '') || 'fontologo';
+    const filename = prefix + '-' + width + 'x' + height + '.' + format;
     download(blob, filename);
     report(status, filename + ' を保存しました。');
   } catch (error) {
