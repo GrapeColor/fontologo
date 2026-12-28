@@ -576,6 +576,7 @@ textarea, select, .url-panel input, input[type="file"] { padding: 6px 9px; min-h
 textarea { min-height: 59px; resize: vertical; font-size: 14px; line-height: 1.35; }
 .font-picker { position: relative; }
 .font-picker input { min-height: 32px; padding: 6px 28px 6px 9px; }
+.font-picker input:not(:focus) { cursor: pointer; }
 .font-picker::after {
   content: "";
   position: absolute;

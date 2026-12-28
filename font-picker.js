@@ -18,6 +18,7 @@ export function createFontPicker(panel, onSelect) {
   const input = panel.querySelector('#local-font-search');
   const list = panel.querySelector('#local-font-options');
   const popup = list.parentElement;
+  const picker = popup.parentElement;
   const empty = panel.querySelector('.font-picker-empty');
   const status = panel.querySelector('#local-font-status');
   const loadOption = { label: 'ローカルフォントを読み込む' };
@@ -96,21 +97,38 @@ export function createFontPicker(panel, onSelect) {
       return;
     }
     close();
-    input.select();
+    input.setSelectionRange(input.value.length, input.value.length);
     onSelect(option);
   }
 
+  function closeOutsidePicker(event) {
+    if (!popup.hidden && !picker.contains(event.target)) close();
+  }
+
+  function preventClosedInputFocus(event) {
+    if (event.button === 0 && popup.hidden) event.preventDefault();
+  }
+
   input.addEventListener('focus', () => {
-    input.select();
-    show('');
+    if (popup.hidden) show('');
+    requestAnimationFrame(() => {
+      const { selectionStart, selectionEnd, value } = input;
+      if (document.activeElement === input && selectionStart === 0 && selectionEnd === value.length) {
+        input.setSelectionRange(selectionEnd, selectionEnd);
+      }
+    });
   });
+  input.addEventListener('mousedown', preventClosedInputFocus);
+  input.addEventListener('mouseup', preventClosedInputFocus);
   input.addEventListener('click', () => {
     if (popup.hidden) {
-      input.select();
+      if (document.activeElement === input) input.select();
       show('');
     }
   });
   input.addEventListener('blur', close);
+  document.addEventListener('pointerdown', closeOutsidePicker);
+  document.addEventListener('focusin', closeOutsidePicker);
   input.addEventListener('input', () => show(input.value));
   input.addEventListener('keydown', event => {
     if (event.isComposing || event.keyCode === 229) return;
@@ -185,7 +203,6 @@ export function createFontPicker(panel, onSelect) {
       selected = { value, label };
       if (popup.hidden) {
         input.value = label;
-        if (document.activeElement === input) input.select();
       } else {
         matches.forEach((match, index) => {
           items[index].setAttribute('aria-selected', String(match.value === value));
