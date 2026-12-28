@@ -1,5 +1,5 @@
 import { defaultPatternCoverage, gradientStops, svgPattern } from './paint.js?v=8';
-import { bindNumberSliderWheel, bindSliderWheel, updateSliderProgress } from './slider.js?v=8';
+import { bindRangeWheel, bindWheelStep, updateSliderProgress } from './slider.js?v=9';
 
 const rainbowColors = {
   '赤': '#E73946',
@@ -383,7 +383,7 @@ export function createPaintEditor(compositeFields, onApply) {
     thumb.addEventListener('lostpointercapture', event => {
       if (event.pointerId === pointerId) pointerId = undefined;
     });
-    bindSliderWheel(thumb, direction => setPosition(readNumber(position) + direction));
+    bindWheelStep(thumb, direction => setPosition(readNumber(position) + direction));
     thumb.addEventListener('keydown', event => {
       const value = readNumber(position);
       const moves = {
@@ -646,7 +646,7 @@ export function createPaintEditor(compositeFields, onApply) {
     refreshPreview();
     field.focus();
   });
-  bindNumberSliderWheel(imageRotationSlider, () => imageRotation);
+  bindRangeWheel(imageRotationSlider);
   imageRotationSlider.addEventListener('input', () => {
     imageRotation.value = imageRotationSlider.value;
     updateSliderProgress(imageRotationSlider);

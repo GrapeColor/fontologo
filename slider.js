@@ -4,11 +4,17 @@ export function updateSliderProgress(slider) {
   slider.style.setProperty('--slider-progress', String(progress));
 }
 
-export function bindSliderWheel(slider, move) {
-  slider.addEventListener('wheel', (event) => {
-    if (!event.cancelable || event.defaultPrevented || event.ctrlKey || !event.deltaY || slider.matches(':disabled')) return;
+function wheelDirection(event) {
+  if (!event.cancelable || event.defaultPrevented || event.ctrlKey || !event.deltaY) return 0;
+  return event.deltaY < 0 ? 1 : -1;
+}
+
+export function bindWheelStep(control, move) {
+  control.addEventListener('wheel', (event) => {
+    const direction = wheelDirection(event);
+    if (!direction || control.matches(':disabled, [readonly]')) return;
     event.preventDefault();
-    move(event.deltaY < 0 ? 1 : -1);
+    move(direction);
   }, { passive: false });
 }
 
@@ -17,23 +23,16 @@ export function stepSliderValue(value, direction, step) {
   return Number(((Math.round(value / step) + direction) * step).toFixed(decimals));
 }
 
-export function bindNumberSliderWheel(slider, getField) {
-  bindSliderWheel(slider, (direction) => {
-    const field = getField();
-    if (!field || field.matches(':disabled, [readonly]')) return;
-    const step = Number(slider.step || 1);
-    const fieldMin = field.min === '' ? -Infinity : Number(field.min);
-    const fieldMax = field.max === '' ? Infinity : Number(field.max);
-    const min = step === 1 ? Math.ceil(fieldMin) : fieldMin;
-    const max = step === 1 ? Math.floor(fieldMax) : fieldMax;
-    const previous = field.valueAsNumber;
-    const current = Number.isFinite(previous) ? previous : Number(field.defaultValue || slider.value);
-    const stepped = stepSliderValue(Math.min(max, Math.max(min, current)), direction, step);
-    const next = Math.min(max, Math.max(min, stepped));
-    if (!Number.isFinite(next) || next === previous) return;
-    field.valueAsNumber = next;
-    field.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
-    field.dispatchEvent(new Event('change', { bubbles: true }));
+function dispatchValueChange(control) {
+  control.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+  control.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+export function bindRangeWheel(slider) {
+  bindWheelStep(slider, (direction) => {
+    const previous = slider.value;
+    slider.stepUp(direction);
+    if (slider.value !== previous) dispatchValueChange(slider);
   });
 }
 
@@ -46,7 +45,29 @@ export function enableNumberSliders(hasSlider) {
   let active;
   let touchStart;
   let lastPointerType;
-  bindNumberSliderWheel(slider, () => active?.field);
+  bindRangeWheel(slider);
+
+  function isNumberField(field) {
+    return field.matches?.('input[type="number"]:not(:disabled, [readonly])');
+  }
+
+  document.addEventListener('wheel', event => {
+    const field = event.target;
+    const direction = wheelDirection(event);
+    if (!direction || !isNumberField(field)) return;
+    event.preventDefault();
+    const min = field.min === '' ? -Infinity : Number(field.min);
+    const max = field.max === '' ? Infinity : Number(field.max);
+    const defaultStep = Math.ceil(min) < Math.floor(max) ? 1 : 0.01;
+    const step = field.step === 'any' ? defaultStep : Number(field.step || 1);
+    const previous = field.valueAsNumber;
+    const current = Number.isFinite(previous) ? previous : Number(field.defaultValue);
+    const stepped = stepSliderValue(Math.min(max, Math.max(min, current)), direction, step);
+    const next = Math.min(max, Math.max(min, stepped));
+    if (!Number.isFinite(next) || next === previous) return;
+    field.valueAsNumber = next;
+    dispatchValueChange(field);
+  }, { passive: false });
 
   function commit() {
     if (!active?.pendingChange) return;
@@ -102,7 +123,7 @@ export function enableNumberSliders(hasSlider) {
   }
 
   function isPopupField(field) {
-    return field.matches?.('input[type="number"]:not(:disabled, [readonly])') && !hasSlider(field);
+    return isNumberField(field) && !hasSlider(field);
   }
 
   function open(field, restoreFieldFocus) {
