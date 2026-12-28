@@ -133,7 +133,6 @@ export function enableNumberSliders(hasSlider) {
         field,
         timer: undefined,
         pendingChange: false,
-        lastTap: -Infinity,
       };
       const anchor = field.closest('label') ?? field.closest('.unit') ?? field;
       anchor.after(popup);
@@ -153,7 +152,9 @@ export function enableNumberSliders(hasSlider) {
   });
   document.addEventListener('touchstart', event => {
     touchStart = undefined;
-    if (event.touches.length !== 1 || event.target === document.activeElement || !isPopupField(event.target)) return;
+    const field = event.target;
+    if (event.touches.length !== 1 || !isPopupField(field)) return;
+    if (field === document.activeElement && field !== active?.field) return;
     touchStart = event.touches[0];
   }, { passive: true });
   document.addEventListener('touchmove', event => {
@@ -161,12 +162,10 @@ export function enableNumberSliders(hasSlider) {
     const { clientX, clientY } = event.touches[0];
     if (Math.hypot(clientX - touchStart.clientX, clientY - touchStart.clientY) > 10) {
       touchStart = undefined;
-      if (active) active.lastTap = -Infinity;
     }
   }, { passive: true });
   document.addEventListener('touchcancel', () => {
     touchStart = undefined;
-    if (active) active.lastTap = -Infinity;
   });
   document.addEventListener('touchend', event => {
     if (!touchStart) return;
@@ -174,14 +173,13 @@ export function enableNumberSliders(hasSlider) {
     const field = event.target;
     if (!event.cancelable || !isPopupField(field)) return;
     event.preventDefault();
-    if (active?.field === field && event.timeStamp - active.lastTap <= 350) {
+    if (active?.field === field) {
       close();
       field.focus({ preventScroll: true });
       return;
     }
     if (document.activeElement !== slider) document.activeElement?.blur?.();
     open(field, false);
-    if (active) active.lastTap = event.timeStamp;
   }, { passive: false });
 
   document.addEventListener('focusout', event => {
@@ -191,7 +189,6 @@ export function enableNumberSliders(hasSlider) {
   document.addEventListener('pointerdown', event => {
     lastPointerType = event.pointerType;
     if (!active) return;
-    if (event.target !== active.field || lastPointerType !== 'touch') active.lastTap = -Infinity;
     if (event.target === active.field || popup.contains(event.target)) restartTimer();
     else close();
   }, true);

@@ -1,9 +1,9 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=3';
 import { createFontPicker } from './font-picker.js?v=10';
 import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=26';
-import { createPaintEditor } from './paint-editor.js?v=43';
+import { createPaintEditor } from './paint-editor.js?v=44';
 import { openAssets, readPreference, writePreference } from './settings.js';
-import { bindRangeWheel, bindWheelStep, enableNumberSliders, stepSliderValue, updateSliderProgress } from './slider.js?v=9';
+import { bindRangeWheel, bindWheelStep, enableNumberSliders, stepSliderValue, updateSliderProgress } from './slider.js?v=10';
 
 const find = (id) => document.getElementById(id);
 const form = find('editor');
