@@ -1,4 +1,4 @@
-import { gradientStops, imagePlacement, patternBlurDeviation, patternPath, patternTileHeightRatio, patternTransform, svgPattern } from './paint.js?v=16';
+import { gradientStops, imagePlacement, patternBlurDeviation, patternPath, patternTileHeightRatio, patternTransform, svgPattern } from './paint.js?v=17';
 
 const autoFontSize = 100;
 const cutoutPaint = { kind: 'solid', hex: '#ffffff', alpha: 1 };

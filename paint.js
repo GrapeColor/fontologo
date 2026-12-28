@@ -6,6 +6,7 @@ export const defaultPatternCoverage = {
   checker: 50,
   grid: 25,
   zigzag: 28,
+  wave: 28,
   uroko: 50,
   shippo: 57.08,
 };
@@ -78,6 +79,15 @@ export function patternPath({ pattern, coverage }) {
       const halfBand = fraction / 2;
       const edge = 1 - halfBand;
       return `M0 0H${halfBand}L.5 ${0.5 - halfBand}L${edge} 0H1V${halfBand}L.5 ${0.5 + halfBand}L0 ${halfBand}Z M0 ${edge}L${halfBand} 1H0Z M${edge} 1L1 ${edge}V1Z`;
+    }
+    case 'wave': {
+      const top = (1 - fraction) / 2;
+      const bottom = top + fraction;
+      const bend = Math.min(0.25, top);
+      return `M0 ${top}C.125 ${top - bend} .375 ${top - bend} .5 ${top}
+        S.875 ${top + bend} 1 ${top}V${bottom}
+        C.875 ${bottom + bend} .625 ${bottom + bend} .5 ${bottom}
+        S.125 ${bottom - bend} 0 ${bottom}Z`;
     }
     case 'uroko': {
       const inverse = fraction > 0.5;

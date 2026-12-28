@@ -1,4 +1,4 @@
-import { defaultPatternCoverage, gradientStops, patternBaseRotation, svgPattern } from './paint.js?v=16';
+import { defaultPatternCoverage, gradientStops, patternBaseRotation, svgPattern } from './paint.js?v=17';
 import { bindRangeWheel, bindWheelStep, updateSliderProgress } from './slider.js?v=10';
 
 const rainbowColors = {
