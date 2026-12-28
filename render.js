@@ -206,6 +206,8 @@ function measurePaintedInk(fontSpec, lines, width, top, height) {
 export function layoutLogo(design) {
   const { font, text, style, weight, spacing, lineHeight, align, decorations = [] } = design;
   const padding = design.padding ?? { top: 0, bottom: 0, left: 0, right: 0 };
+  const paddingWidth = padding.left + padding.right;
+  const paddingHeight = padding.top + padding.bottom;
   const fixedFontSize = design.fontSize !== undefined;
   const autoStretch = design.stretch === null;
   const fontSize = design.fontSize ?? autoFontSize;
@@ -301,6 +303,7 @@ export function layoutLogo(design) {
   }
 
   const hasInk = inkWidth > 0;
+  const fitStretch = autoStretch && hasInk && design.width != null && design.height != null;
   const inkHeight = hasInk ? inkBottom - inkTop : 0;
   const useInkBounds = fixedFontSize || autoStretch;
   if (useInkBounds) blockWidth = inkWidth;
@@ -332,18 +335,24 @@ export function layoutLogo(design) {
     inkTop = blockTop;
     inkBottom = blockTop + blockHeight;
   }
+  if (fitStretch) {
+    const innerWidth = Math.max(1, design.width - paddingWidth);
+    const innerHeight = Math.max(1, design.height - paddingHeight);
+    stretch *= innerWidth / innerHeight;
+  }
   const transform = textTransform(design);
   const effects = hasInk ? textEffects(design) : [];
   const effectStretch = stretch * widestScale;
   const margins = effectMargins(effects, effectStretch, transform);
-  const extraWidth = padding.left + padding.right + margins.left + margins.right;
-  const extraHeight = padding.top + padding.bottom + margins.top + margins.bottom;
+  const extraWidth = paddingWidth + margins.left + margins.right;
+  const extraHeight = paddingHeight + margins.top + margins.bottom;
   const projected = projectedSize(blockWidth * stretch, blockHeight, transform);
   const width = design.width ?? Math.max(1, Math.ceil(projected.width + extraWidth));
   const height = design.height ?? Math.max(1, Math.ceil(projected.height + extraHeight));
+  const minProjectedSize = fitStretch ? Number.EPSILON : 1;
   const scale = fixedFontSize ? 1 : Math.min(
-    Math.max(1, width - extraWidth) / Math.max(1, projected.width),
-    Math.max(1, height - extraHeight) / Math.max(1, projected.height),
+    Math.max(1, width - extraWidth) / Math.max(minProjectedSize, projected.width),
+    Math.max(1, height - extraHeight) / Math.max(minProjectedSize, projected.height),
   );
   const scaleX = scale * stretch;
   const scaledWidth = transform ? projected.width * scale : blockWidth * scaleX;

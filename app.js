@@ -1,6 +1,6 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=3';
 import { createFontPicker } from './font-picker.js?v=11';
-import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=36';
+import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=37';
 import { createPaintEditor } from './paint-editor.js?v=60';
 import { openAssets, readPreference, writePreference } from './settings.js';
 import { bindRangeWheel, bindWheelStep, enableNumberSliders, stepSliderValue, updateSliderProgress } from './slider.js?v=10';
@@ -51,7 +51,6 @@ const layoutWidth = find('layout-width');
 const layoutHeight = find('layout-height');
 const layoutFontSize = find('layout-font-size');
 const layoutStretch = find('layout-stretch');
-const stretchSlider = form.querySelector('[data-target="stretch"]');
 const fontStatus = find('font-status');
 const fontSearch = find('local-font-search');
 const fontPicker = createFontPicker(find('system-panel'), selectSystemFont);
@@ -458,8 +457,8 @@ function outputPreset() {
   return fields.format.value === 'emoji' ? emojiPreset : undefined;
 }
 
-function usesAutoStretch(preset) {
-  return Boolean(preset) && fields.stretchAuto.checked;
+function usesAutoStretch(layoutMode) {
+  return layoutMode === 'image' && fields.stretchAuto.checked;
 }
 
 function readDesign(preset) {
@@ -484,7 +483,7 @@ function readDesign(preset) {
     fontSize: layoutMode === 'image' ? undefined : readNumber('fontSize'),
     spacing: readNumber('spacing'),
     lineHeight: readNumber('lineHeight'),
-    stretch: usesAutoStretch(preset) ? null : readNumber('stretch') / 100,
+    stretch: usesAutoStretch(layoutMode) ? null : readNumber('stretch') / 100,
     foreground: paints.read('foreground'),
     foregroundComposite: compositeFields.foreground.value,
     background: paints.read('background'),
@@ -686,10 +685,9 @@ function refreshLayoutControls() {
   const sizeLabel = fixedImageSize ? '固定' : '自動';
   find('width-size-label').textContent = sizeLabel;
   find('height-size-label').textContent = sizeLabel;
-  const autoStretch = usesAutoStretch(preset);
-  fields.stretchAuto.closest('label').hidden = !fixedImageSize;
+  const autoStretch = usesAutoStretch(mode);
+  fields.stretchAuto.closest('label').hidden = !autoFontSize;
   find('manual-stretch').hidden = fields.stretch.disabled = autoStretch;
-  stretchSlider.hidden = stretchSlider.disabled = autoStretch;
   find('auto-stretch').hidden = !autoStretch;
   const paddingControls = find('padding-controls');
   paddingControls.hidden = mode === 'both';

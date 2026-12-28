@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=90">
-  <script type="module" src="./app.js?v=108"></script>
+  <link rel="stylesheet" href="./styles.css?v=91">
+  <script type="module" src="./app.js?v=111"></script>
 </head>
 <body>
   <header class="topbar">
@@ -366,12 +366,9 @@
                 </div>
                 <div class="metric">
                   <label id="stretch-label" for="stretch">横・縦比</label>
-                  <div class="stretch-options">
-                    <label class="checkbox-label" hidden>
-                      <input id="stretch-auto" name="stretchAuto" type="checkbox" aria-label="横・縦比を自動調整" checked>自動
-                    </label>
-                    <input type="range" data-target="stretch" min="25" max="300" step="1" value="100" aria-label="横・縦比のスライダー">
-                  </div>
+                  <label class="checkbox-label" hidden>
+                    <input id="stretch-auto" name="stretchAuto" type="checkbox" aria-label="横・縦比を自動調整" checked>自動
+                  </label>
                   <div class="unit" id="manual-stretch">
                     <input id="stretch" name="stretch" type="number" min="25" max="300" step="1" value="100" required><span>%</span>
                   </div>
