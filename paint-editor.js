@@ -1,5 +1,5 @@
 import { defaultPatternCoverage, gradientStops, svgPattern } from './paint.js?v=8';
-import { bindNumberSliderWheel, bindSliderWheel, updateSliderProgress } from './slider.js?v=7';
+import { bindNumberSliderWheel, bindSliderWheel, updateSliderProgress } from './slider.js?v=8';
 
 const rainbowColors = {
   '赤': '#E73946',

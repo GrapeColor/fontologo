@@ -44,6 +44,8 @@ export function enableNumberSliders(hasSlider) {
   slider.type = 'range';
   popup.append(slider);
   let active;
+  let touchStart;
+  let lastPointerType;
   bindNumberSliderWheel(slider, () => active?.field);
 
   function commit() {
@@ -54,11 +56,11 @@ export function enableNumberSliders(hasSlider) {
 
   function close(restoreFocus = false) {
     if (!active) return;
-    const { field, timer } = active;
+    const { field, timer, restoreFieldFocus } = active;
     clearTimeout(timer);
     commit();
     active = undefined;
-    if (restoreFocus && document.activeElement === slider) field.focus({ preventScroll: true });
+    if (restoreFocus && restoreFieldFocus && document.activeElement === slider) field.focus({ preventScroll: true });
     popup.remove();
   }
 
@@ -99,12 +101,19 @@ export function enableNumberSliders(hasSlider) {
     updateSliderProgress(slider);
   }
 
-  document.addEventListener('dblclick', event => {
-    const field = event.target;
-    if (!field.matches('input[type="number"]:not(:disabled, [readonly])') || hasSlider(field)) return;
+  function isPopupField(field) {
+    return field.matches?.('input[type="number"]:not(:disabled, [readonly])') && !hasSlider(field);
+  }
+
+  function open(field, restoreFieldFocus) {
     if (field !== active?.field) {
       close();
-      active = { field, timer: undefined, pendingChange: false };
+      active = {
+        field,
+        timer: undefined,
+        pendingChange: false,
+        lastTap: -Infinity,
+      };
       const anchor = field.closest('label') ?? field.closest('.unit') ?? field;
       anchor.after(popup);
       const label = field.getAttribute('aria-label') ?? field.labels?.[0]?.textContent.trim();
@@ -112,15 +121,56 @@ export function enableNumberSliders(hasSlider) {
       syncSlider(true);
       position();
     }
-    if (active) restartTimer();
+    if (active) {
+      active.restoreFieldFocus = restoreFieldFocus;
+      restartTimer();
+    }
+  }
+
+  document.addEventListener('dblclick', event => {
+    if (lastPointerType !== 'touch' && isPopupField(event.target)) open(event.target, true);
   });
+  document.addEventListener('touchstart', event => {
+    touchStart = undefined;
+    if (event.touches.length !== 1 || event.target === document.activeElement || !isPopupField(event.target)) return;
+    touchStart = event.touches[0];
+  }, { passive: true });
+  document.addEventListener('touchmove', event => {
+    if (!touchStart) return;
+    const { clientX, clientY } = event.touches[0];
+    if (Math.hypot(clientX - touchStart.clientX, clientY - touchStart.clientY) > 10) {
+      touchStart = undefined;
+      if (active) active.lastTap = -Infinity;
+    }
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => {
+    touchStart = undefined;
+    if (active) active.lastTap = -Infinity;
+  });
+  document.addEventListener('touchend', event => {
+    if (!touchStart) return;
+    touchStart = undefined;
+    const field = event.target;
+    if (!event.cancelable || !isPopupField(field)) return;
+    event.preventDefault();
+    if (active?.field === field && event.timeStamp - active.lastTap <= 350) {
+      close();
+      field.focus({ preventScroll: true });
+      return;
+    }
+    if (document.activeElement !== slider) document.activeElement?.blur?.();
+    open(field, false);
+    if (active) active.lastTap = event.timeStamp;
+  }, { passive: false });
 
   document.addEventListener('focusout', event => {
     if (!active || (event.target !== active.field && event.target !== slider)) return;
     if (event.relatedTarget !== active.field && event.relatedTarget !== slider) close();
   });
   document.addEventListener('pointerdown', event => {
+    lastPointerType = event.pointerType;
     if (!active) return;
+    if (event.target !== active.field || lastPointerType !== 'touch') active.lastTap = -Infinity;
     if (event.target === active.field || popup.contains(event.target)) restartTimer();
     else close();
   }, true);

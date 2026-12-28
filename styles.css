@@ -711,6 +711,7 @@ input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
   font: 12px ui-monospace, monospace;
 }
 .unit input { appearance: textfield; }
+input[type="number"] { touch-action: manipulation; }
 .unit:has(> input[readonly]) { background: var(--tint); }
 .unit input[readonly] { color: var(--muted); }
 .unit input::-webkit-inner-spin-button { appearance: none; }
