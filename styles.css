@@ -366,6 +366,36 @@ button:disabled { cursor: wait; opacity: .65; }
   border-left: 1px solid var(--line);
 }
 #editor { padding: 24px 22px 25px; }
+.settings-actions { display: flex; justify-content: end; margin-top: 8px; }
+.settings-panels-toggle { position: relative; width: 36px; padding: 0; border: 0; }
+.settings-panels-toggle::before, .settings-panels-toggle::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+}
+.settings-panels-toggle::before {
+  top: calc(50% - 5px);
+  left: calc(50% - 9px);
+  border-width: 0 0 2px 2px;
+  border-bottom-left-radius: 3px;
+}
+.settings-panels-toggle::after {
+  top: calc(50% - 9px);
+  left: calc(50% - 5px);
+  border-radius: 3px;
+  background: linear-gradient(currentColor, currentColor) center / 6px 2px no-repeat;
+}
+.settings-panels-toggle[data-action="expand"]::after {
+  background:
+    linear-gradient(currentColor, currentColor) center / 6px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 2px 6px no-repeat;
+}
+@media (forced-colors: active) {
+  .settings-panels-toggle::after { forced-color-adjust: none; color: ButtonText; }
+}
 .inspector-copyright {
   padding: 0 17px 20px;
   color: var(--muted);
@@ -378,7 +408,7 @@ button:disabled { cursor: wait; opacity: .65; }
   font-size: 12px;
 }
 .panel:first-child { padding-top: 0; }
-.panel:last-child { border-bottom: 0; padding-bottom: 0; }
+.panel:last-child, .panel:has(+ .settings-actions) { border-bottom: 0; padding-bottom: 0; }
 .panel h3, .panel-title { font-size: 13px; font-weight: 700; }
 :is(.panel, .advanced-settings) > summary {
   display: flex;

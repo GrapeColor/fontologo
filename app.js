@@ -289,18 +289,39 @@ function restorePreferences() {
 }
 
 function restorePanels() {
+  const panels = form.querySelectorAll('details[id]');
+  const toggle = find('settings-panels-toggle');
+  const canOpen = panel => !panel.querySelector(':scope > summary[tabindex="-1"]');
+  const hasOpenPanels = () => Boolean(form.querySelector(':scope > details[open]'));
+  const updateToggle = () => {
+    const open = hasOpenPanels();
+    const label = open ? 'すべて閉じる' : 'すべて開く';
+    toggle.dataset.action = open ? 'collapse' : 'expand';
+    toggle.setAttribute('aria-label', label);
+    toggle.dataset.tooltip = label;
+  };
+
   const observer = new MutationObserver(changes => {
     for (const { target: panel } of changes) {
       writePreference('panel:' + panel.id, panel.open);
     }
+    updateToggle();
   });
-  for (const panel of form.querySelectorAll('details[id]')) {
+  for (const panel of panels) {
     const open = readPreference('panel:' + panel.id);
-    if (typeof open === 'boolean' && !panel.querySelector(':scope > summary[tabindex="-1"]')) {
+    if (typeof open === 'boolean' && canOpen(panel)) {
       panel.open = open;
     }
     observer.observe(panel, { attributes: true, attributeFilter: ['open'] });
   }
+  updateToggle();
+  toggle.addEventListener('click', () => {
+    const open = !hasOpenPanels();
+    for (const panel of panels) {
+      const nextOpen = open && canOpen(panel);
+      if (panel.open !== nextOpen) panel.open = nextOpen;
+    }
+  });
 }
 
 function captureEdit() {
