@@ -4,6 +4,8 @@ export const defaultPatternCoverage = {
   dots: 19.635,
 };
 
+const patternTilePath = 'M0 0H1V1H0Z';
+
 export function gradientStops({ stops, opacity = 100 }) {
   return stops.map(stop => ({ ...stop, alpha: stop.alpha * (opacity / 100) }))
     .sort((a, b) => a.position - b.position);
@@ -12,7 +14,7 @@ export function gradientStops({ stops, opacity = 100 }) {
 export function patternPath({ pattern, coverage }) {
   const fraction = coverage / 100;
   if (fraction === 0) return '';
-  if (fraction === 1) return 'M0 0H1V1H0Z';
+  if (fraction === 1) return patternTilePath;
   switch (pattern) {
     case 'stripes': {
       const half = fraction / 2;
@@ -40,7 +42,11 @@ export function patternPath({ pattern, coverage }) {
 export function svgPattern(paint, id, x, y, size = paint.size) {
   const { colors, baseAlpha, inkAlpha, angle = 0 } = paint;
   const transform = angle ? ` patternTransform="rotate(${angle} ${x} ${y})"` : '';
-  return `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1 1"${transform}><rect width="1" height="1" fill="${colors[0]}" fill-opacity="${baseAlpha}"/><path d="${patternPath(paint)}" fill="${colors[1]}" fill-opacity="${inkAlpha}"/></pattern>`;
+  const inkPath = patternPath(paint);
+  return `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1 1"${transform}>
+      <path d="${patternTilePath} ${inkPath}" fill-rule="evenodd" fill="${colors[0]}" fill-opacity="${baseAlpha}"/>
+      <path d="${inkPath}" fill="${colors[1]}" fill-opacity="${inkAlpha}" style="mix-blend-mode:plus-lighter"/>
+    </pattern>`;
 }
 
 export function imagePlacement({ image, zoom = 1, x = 0, y = 0 }, width, height) {

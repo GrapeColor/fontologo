@@ -1,4 +1,4 @@
-import { gradientStops, imagePlacement, patternPath, svgPattern } from './paint.js?v=8';
+import { gradientStops, imagePlacement, patternPath, svgPattern } from './paint.js?v=9';
 
 const autoFontSize = 100;
 const cutoutPaint = { kind: 'solid', hex: '#ffffff', alpha: 1 };
@@ -35,7 +35,9 @@ function visiblePaint(paint) {
   if (paint.kind === 'gradient') {
     return (paint.opacity ?? 100) > 0 && paint.stops.some(stop => stop.alpha > 0);
   }
-  if (paint.kind === 'pattern') return paint.baseAlpha > 0 || (paint.inkAlpha > 0 && paint.coverage > 0);
+  if (paint.kind === 'pattern') {
+    return (paint.baseAlpha > 0 && paint.coverage < 100) || (paint.inkAlpha > 0 && paint.coverage > 0);
+  }
   return paint.alpha > 0;
 }
 
@@ -448,12 +450,18 @@ function fillSurface(ctx, paint, bounds, region = bounds) {
     const tile = patternCanvas.getContext('2d');
     tile.setTransform(patternCanvas.width, 0, 0, patternCanvas.height, 0, 0);
     tile.clearRect(0, 0, 1, 1);
+    const inkPath = new Path2D(patternPath(paint));
+    tile.globalCompositeOperation = 'source-over';
     tile.globalAlpha = paint.baseAlpha;
     tile.fillStyle = paint.colors[0];
     tile.fillRect(0, 0, 1, 1);
+    tile.globalCompositeOperation = 'destination-out';
+    tile.globalAlpha = 1;
+    tile.fill(inkPath);
+    tile.globalCompositeOperation = 'lighter';
     tile.globalAlpha = paint.inkAlpha;
     tile.fillStyle = paint.colors[1];
-    tile.fill(new Path2D(patternPath(paint)));
+    tile.fill(inkPath);
     const pattern = ctx.createPattern(patternCanvas, 'repeat');
     const scale = paint.size / patternCanvas.width;
     pattern.setTransform(new DOMMatrix().translateSelf(left, top).rotateSelf(paint.angle ?? 0).scaleSelf(scale));
