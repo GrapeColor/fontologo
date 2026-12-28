@@ -487,15 +487,15 @@ function render(syncZoom = false, centerPreview = false) {
 
   const offsetX = centerPreview ? 0 : viewport.scrollLeft - previewCenterX;
   const offsetY = centerPreview ? 0 : viewport.scrollTop - previewCenterY;
+  const fitting = manualZoom === null;
+  fitButton.setAttribute('aria-pressed', String(fitting));
   const gutter = parseFloat(getComputedStyle(viewport).getPropertyValue('--preview-gutter')) * 2;
   const fit = Math.min(
     Math.max(1, viewport.clientWidth - gutter) / width,
     Math.max(1, viewport.clientHeight - gutter) / height,
   );
   maxZoom = 100 * 10_000_000 / Math.max(width, height);
-  const fitting = manualZoom === null;
   displayedZoom = fitting ? fit * 100 : Math.min(manualZoom, maxZoom);
-  fitButton.setAttribute('aria-pressed', String(fitting));
   const displayWidth = width * displayedZoom / 100;
   const displayHeight = height * displayedZoom / 100;
   artboard.style.width = Math.max(1, displayWidth) + 'px';
