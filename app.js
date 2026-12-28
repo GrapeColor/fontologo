@@ -1,5 +1,5 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=3';
-import { createFontPicker } from './font-picker.js?v=10';
+import { createFontPicker } from './font-picker.js?v=11';
 import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=36';
 import { createPaintEditor } from './paint-editor.js?v=60';
 import { openAssets, readPreference, writePreference } from './settings.js';

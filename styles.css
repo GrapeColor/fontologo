@@ -609,19 +609,27 @@ textarea, select, input[type="text"], input[type="file"], .unit, .color-control 
 textarea, select, .url-panel input, input[type="file"] { padding: 6px 9px; min-height: 32px; }
 textarea { min-height: 59px; resize: vertical; font-size: 14px; line-height: 1.35; }
 .font-picker { position: relative; }
-.font-picker input { min-height: 32px; padding: 6px 28px 6px 9px; }
-.font-picker input:not(:focus) { cursor: pointer; }
-.font-picker::after {
-  content: "";
+.font-picker input { min-height: 32px; padding: 6px 28px 6px 9px; cursor: text; }
+.font-picker input[aria-expanded="false"]:not(:focus) { cursor: pointer; }
+.font-picker-toggle {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  inset-block: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.font-picker-toggle::after {
+  content: "";
   width: 6px;
   height: 6px;
   border: solid var(--muted);
   border-width: 0 1px 1px 0;
   rotate: 45deg;
-  pointer-events: none;
+  translate: 0 -1px;
 }
 .font-picker-popup {
   position: absolute;

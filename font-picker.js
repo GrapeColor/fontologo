@@ -16,6 +16,7 @@ function fontGroup(label, items) {
 
 export function createFontPicker(panel, onSelect) {
   const input = panel.querySelector('#local-font-search');
+  const toggle = panel.querySelector('.font-picker-toggle');
   const list = panel.querySelector('#local-font-options');
   const popup = list.parentElement;
   const picker = popup.parentElement;
@@ -81,13 +82,20 @@ export function createFontPicker(panel, onSelect) {
     popup.scrollTop = 0;
     empty.hidden = fonts.length !== 0;
     input.setAttribute('aria-expanded', 'true');
+    toggle.setAttribute('aria-expanded', 'true');
     if (query.trim() && fonts.length === 1) setActive(canLoad ? 1 : 0);
+  }
+
+  function open() {
+    if (document.activeElement === input) input.select();
+    show('');
   }
 
   function close() {
     setActive(-1);
     popup.hidden = true;
     input.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-expanded', 'false');
     input.value = selected.label;
   }
 
@@ -121,12 +129,16 @@ export function createFontPicker(panel, onSelect) {
   input.addEventListener('mousedown', preventClosedInputFocus);
   input.addEventListener('mouseup', preventClosedInputFocus);
   input.addEventListener('click', () => {
-    if (popup.hidden) {
-      if (document.activeElement === input) input.select();
-      show('');
-    }
+    if (popup.hidden) open();
   });
-  input.addEventListener('blur', close);
+  toggle.addEventListener('mousedown', event => event.preventDefault());
+  toggle.addEventListener('click', () => {
+    if (popup.hidden) open();
+    else close();
+  });
+  picker.addEventListener('focusout', event => {
+    if (!picker.contains(event.relatedTarget)) close();
+  });
   document.addEventListener('pointerdown', closeOutsidePicker);
   document.addEventListener('focusin', closeOutsidePicker);
   input.addEventListener('input', () => show(input.value));
