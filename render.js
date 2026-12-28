@@ -41,7 +41,9 @@ function visiblePaint(paint) {
     return (paint.opacity ?? 100) > 0 && paint.stops.some(stop => stop.alpha > 0);
   }
   if (paint.kind === 'pattern') {
-    return (paint.baseAlpha > 0 && paint.coverage < 100) || (paint.inkAlpha > 0 && paint.coverage > 0);
+    return paint.stretch !== 0 && (
+      (paint.baseAlpha > 0 && paint.coverage < 100) || (paint.inkAlpha > 0 && paint.coverage > 0)
+    );
   }
   return paint.alpha > 0;
 }
@@ -341,7 +343,7 @@ export function layoutLogo(design) {
     stretch *= innerWidth / innerHeight;
   }
   const transform = textTransform(design);
-  const effects = hasInk ? textEffects(design) : [];
+  const effects = hasInk && stretch !== 0 ? textEffects(design) : [];
   const effectStretch = stretch * widestScale;
   const margins = effectMargins(effects, effectStretch, transform);
   const extraWidth = paddingWidth + margins.left + margins.right;
@@ -382,7 +384,7 @@ export function layoutLogo(design) {
     projection,
     effects,
     effectStretch,
-    inkBounds: hasInk ? {
+    inkBounds: hasInk && scaleX !== 0 ? {
       left: offsetX + blockLeft * scaleX,
       right: offsetX + (blockLeft + blockWidth) * scaleX,
       top: offsetY + inkTop * scale,
@@ -748,6 +750,10 @@ export function drawLogo(canvas, design, geometry) {
   ctx.clearRect(0, 0, width, height);
   const artboard = { left: 0, top: 0, right: width, bottom: height };
   fillSurface(ctx, background, artboard);
+  if (geometry.scaleX === 0) {
+    ctx.restore();
+    return;
+  }
   if (geometry.inkBounds && visiblePaint(background)) {
     ctx.save();
     ctx.globalCompositeOperation = 'destination-out';
@@ -913,6 +919,17 @@ export function createLogoSvg(design, geometry) {
     return svgSurface(paint, `paint-${id}`, bounds, region, ` mask="url(#mask-${id})"`);
   }
 
+  const svgStart = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`;
+  if (scaleX === 0) {
+    const backgroundLayer = svgSurface(background, 'paint-background', artboard);
+    return `${svgStart}
+  <defs>
+${definitions.join('')}  </defs>
+  ${backgroundLayer}
+</svg>
+`;
+  }
+
   const canCutBackground = geometry.inkBounds && visiblePaint(background);
   const backgroundCutouts = [];
   const linkedDecoration = decorations.some(({ color }) => color === null);
@@ -1025,7 +1042,7 @@ export function createLogoSvg(design, geometry) {
     backgroundMask = ' mask="url(#mask-background)"';
   }
   const backgroundLayer = svgSurface(background, 'paint-background', artboard, artboard, backgroundMask);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  return `${svgStart}
 ${fontCss}  <defs>
 ${filters}${definitions.join('')}
     <g id="logo-text" ${typography}>
