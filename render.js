@@ -1,4 +1,4 @@
-import { gradientStops, imagePlacement, patternPath, svgPattern } from './paint.js?v=9';
+import { gradientStops, imagePlacement, patternPath, svgPattern } from './paint.js?v=10';
 
 const autoFontSize = 100;
 const cutoutPaint = { kind: 'solid', hex: '#ffffff', alpha: 1 };
@@ -23,12 +23,16 @@ function textEffects({ outline, shadow, flipHorizontal, flipVertical }) {
   }
   if (flipHorizontal || flipVertical) {
     for (const effect of effects) {
-      if (effect.paint.kind !== 'gradient') continue;
+      if (!isLinearGradient(effect.paint)) continue;
       const angle = flipVertical ? 180 - effect.paint.angle : effect.paint.angle;
       effect.paint = { ...effect.paint, angle: flipHorizontal ? -angle : angle };
     }
   }
   return effects;
+}
+
+function isLinearGradient(paint) {
+  return paint.kind === 'gradient' && (paint.gradientType ?? 'linear') === 'linear';
 }
 
 function visiblePaint(paint) {
@@ -393,6 +397,16 @@ function gradientLine({ left, top, right, bottom }, angle) {
   };
 }
 
+function surfaceGradientGeometry(paint, bounds) {
+  if (isLinearGradient(paint)) return gradientLine(bounds, paint.angle);
+  const { left, top, right, bottom } = bounds;
+  return {
+    cx: (left + right) / 2,
+    cy: (top + bottom) / 2,
+    radius: Math.hypot(right - left, bottom - top) / 2,
+  };
+}
+
 function textGradientLine(geometry, bounds, angle) {
   const { offsetX, offsetY, scaleX, scale } = geometry;
   const { x1, y1, x2, y2 } = gradientLine(bounds, angle);
@@ -411,8 +425,22 @@ function textGradientLine(geometry, bounds, angle) {
   };
 }
 
-function canvasGradient(ctx, paint, line) {
-  const gradient = ctx.createLinearGradient(line.x1, line.y1, line.x2, line.y2);
+function canvasGradient(ctx, paint, geometry) {
+  let gradient;
+  switch (paint.gradientType) {
+    case 'radial': {
+      const { cx, cy, radius } = geometry;
+      gradient = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      break;
+    }
+    case 'conic':
+      gradient = ctx.createConicGradient((paint.angle - 90) * Math.PI / 180, geometry.cx, geometry.cy);
+      break;
+    default: {
+      const { x1, y1, x2, y2 } = geometry;
+      gradient = ctx.createLinearGradient(x1, y1, x2, y2);
+    }
+  }
   for (const { hex, alpha, position } of gradientStops(paint)) {
     gradient.addColorStop(position, `rgb(${Number.parseInt(hex.slice(1, 3), 16)} ${Number.parseInt(hex.slice(3, 5), 16)} ${Number.parseInt(hex.slice(5, 7), 16)} / ${alpha})`);
   }
@@ -467,7 +495,7 @@ function fillSurface(ctx, paint, bounds, region = bounds) {
     pattern.setTransform(new DOMMatrix().translateSelf(left, top).rotateSelf(paint.angle ?? 0).scaleSelf(scale));
     ctx.fillStyle = pattern;
   } else {
-    ctx.fillStyle = paint.kind === 'solid' ? paint.hex : canvasGradient(ctx, paint, gradientLine(bounds, paint.angle));
+    ctx.fillStyle = paint.kind === 'solid' ? paint.hex : canvasGradient(ctx, paint, surfaceGradientGeometry(paint, bounds));
   }
   ctx.fillRect(region.left, region.top, region.right - region.left, region.bottom - region.top);
 }
@@ -645,7 +673,7 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY, decorationPaint = 'al
 }
 
 function usesTextMask(paint) {
-  return paint.kind === 'pattern' || paint.kind === 'image';
+  return paint.kind === 'pattern' || paint.kind === 'image' || (paint.kind === 'gradient' && !isLinearGradient(paint));
 }
 
 function foregroundMask(paint) {
@@ -692,7 +720,7 @@ export function drawLogo(canvas, design, geometry) {
     }
   } else {
     ctx.save();
-    const isGradient = foreground.kind === 'gradient';
+    const isGradient = isLinearGradient(foreground);
     ctx.globalAlpha = foreground.alpha ?? 1;
     paintText(ctx, geometry, isGradient ? foreground : foreground.hex, {
       fill: true,
@@ -734,18 +762,49 @@ function coordinate(value) {
   return Number(value.toFixed(6));
 }
 
-function svgGradient(id, paint, line) {
-  const { x1, y1, x2, y2 } = line;
+function svgGradient(id, paint, geometry) {
+  let tag = 'linearGradient';
+  let attributes;
+  if (paint.gradientType === 'radial') {
+    const { cx, cy, radius } = geometry;
+    tag = 'radialGradient';
+    attributes = `cx="${coordinate(cx)}" cy="${coordinate(cy)}" r="${coordinate(radius)}"`;
+  } else {
+    const { x1, y1, x2, y2 } = geometry;
+    attributes = `x1="${coordinate(x1)}" y1="${coordinate(y1)}" x2="${coordinate(x2)}" y2="${coordinate(y2)}"`;
+  }
   const stops = gradientStops(paint).map(({ hex, alpha, position }) =>
     `      <stop offset="${position}" stop-color="${hex}" stop-opacity="${alpha}"/>`
   ).join('\n');
-  return `    <linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${coordinate(x1)}" y1="${coordinate(y1)}" x2="${coordinate(x2)}" y2="${coordinate(y2)}">
+  return `    <${tag} id="${id}" gradientUnits="userSpaceOnUse" ${attributes}>
 ${stops}
-    </linearGradient>\n`;
+    </${tag}>\n`;
 }
 
 function svgRegion({ left, top, right, bottom }) {
   return `x="${coordinate(left)}" y="${coordinate(top)}" width="${coordinate(right - left)}" height="${coordinate(bottom - top)}"`;
+}
+
+function svgConicSurface(paint, bounds, region, mask) {
+  const left = Math.max(region.left, Math.floor(bounds.left) - 2);
+  const top = Math.max(region.top, Math.floor(bounds.top) - 2);
+  const right = Math.min(region.right, Math.ceil(bounds.right) + 2);
+  const bottom = Math.min(region.bottom, Math.ceil(bounds.bottom) + 2);
+  const width = right - left;
+  const height = bottom - top;
+  if (width <= 0 || height <= 0 || !visiblePaint(paint)) return '';
+
+  const resolution = Math.min(1, 2048 / Math.max(width, height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(width * resolution);
+  canvas.height = Math.ceil(height * resolution);
+  const ctx = canvas.getContext('2d');
+  const scaleX = canvas.width / width;
+  const scaleY = canvas.height / height;
+  const imageRegion = { left, top, right, bottom };
+  ctx.setTransform(scaleX, 0, 0, scaleY, -left * scaleX, -top * scaleY);
+  fillSurface(ctx, paint, bounds, imageRegion);
+  return `<image ${svgRegion(imageRegion)} href="${canvas.toDataURL('image/png')}" preserveAspectRatio="none"${mask}/>`;
 }
 
 export function createLogoSvg(design, geometry) {
@@ -760,12 +819,12 @@ export function createLogoSvg(design, geometry) {
   const artboard = { left: 0, top: 0, right: width, bottom: height };
   const textBounds = geometry.inkBounds ?? artboard;
   const definitions = [];
-  function svgFill(paint, id, createLine) {
+  function svgFill(paint, id, createGeometry) {
     if (paint.kind === 'solid') {
       const { hex, alpha } = paint;
       return `fill="${hex}" fill-opacity="${alpha}"`;
     }
-    definitions.push(svgGradient(id, paint, createLine()));
+    definitions.push(svgGradient(id, paint, createGeometry()));
     return `fill="url(#${id})"`;
   }
 
@@ -780,12 +839,15 @@ export function createLogoSvg(design, geometry) {
         : '';
       return `<g${mask}><svg ${svgRegion(bounds)} overflow="hidden">${base}<image x="${coordinate(centerX - width / 2)}" y="${coordinate(centerY - height / 2)}" width="${coordinate(width)}" height="${coordinate(height)}" href="${paint.src}" preserveAspectRatio="none" opacity="${paint.alpha}"${rotation}/></svg></g>`;
     }
+    if (paint.kind === 'gradient' && paint.gradientType === 'conic') {
+      return svgConicSurface(paint, bounds, region, mask);
+    }
     let fill;
     if (paint.kind === 'pattern') {
       definitions.push(`    ${svgPattern(paint, id, coordinate(bounds.left), coordinate(bounds.top))}\n`);
       fill = `fill="url(#${id})"`;
     } else {
-      fill = svgFill(paint, id, () => gradientLine(bounds, paint.angle));
+      fill = svgFill(paint, id, () => surfaceGradientGeometry(paint, bounds));
     }
     return `<rect ${svgRegion(region)} ${fill}${mask}/>`;
   }
@@ -804,7 +866,7 @@ export function createLogoSvg(design, geometry) {
   const foregroundPaint = sharedOpacity < 1 ? { ...foreground, alpha: 1 } : foreground;
   const foregroundFill = usesTextMask(foreground) ? '' : svgFill(foregroundPaint, 'paint-foreground',
     () => textGradientLine(geometry, textBounds, foreground.angle));
-  const scaledGradient = foreground.kind === 'gradient' && lines.some(line => line.horizontalScale !== 1);
+  const scaledGradient = isLinearGradient(foreground) && lines.some(line => line.horizontalScale !== 1);
   const decorationPaths = new Map(decorations.map(({ kind }) => [kind, []]));
   const textLines = lines
     .filter(({ content }) => content)

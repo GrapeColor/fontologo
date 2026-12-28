@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=86">
-  <script type="module" src="./app.js?v=93"></script>
+  <link rel="stylesheet" href="./styles.css?v=88">
+  <script type="module" src="./app.js?v=100"></script>
 </head>
 <body>
   <header class="topbar">
@@ -499,11 +499,22 @@
             </button>
           </div>
           <div class="pair">
+            <label>種類
+              <select id="gradient-type">
+                <option value="linear">直線</option>
+                <option value="radial">放射状</option>
+                <option value="conic">扇状</option>
+              </select>
+            </label>
             <label>全体の不透明度
               <span class="unit"><input type="number" id="gradient-opacity" min="0" max="100" step="any" value="100" required><span>%</span></span>
             </label>
-            <label>向き
-              <span class="unit"><input type="number" id="paint-angle" min="0" max="360" step="any" value="90" required><span>°</span></span>
+          </div>
+          <div class="pair" id="paint-angle-row">
+            <label for="paint-angle" id="paint-angle-label">向き</label>
+            <span class="unit"><input type="number" id="paint-angle" min="0" max="360" step="any" value="90" required><span>°</span></span>
+            <label class="checkbox-label" hidden>
+              <input type="checkbox" id="gradient-smooth-seam" checked disabled>滑らかに繋ぐ
             </label>
           </div>
           <div class="paint-field" role="group" aria-labelledby="paint-stop-slider-label">

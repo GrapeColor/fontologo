@@ -807,6 +807,8 @@ input[type="number"] { touch-action: manipulation; }
 .paint-options { display: grid; min-width: 0; gap: 12px; margin: 0; padding: 0; border: 0; }
 .paint-field { display: grid; gap: 5px; min-width: 0; }
 .paint-field > .unit { max-width: 120px; }
+#paint-angle-row { row-gap: 5px; }
+#paint-angle-row > label[for="paint-angle"] { grid-column: 1 / -1; }
 .paint-options input[type="file"] { width: 100%; }
 .paint-presets { display: flex; flex-wrap: wrap; gap: 6px; }
 .paint-presets button { display: inline-flex; align-items: center; gap: 6px; }

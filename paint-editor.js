@@ -1,4 +1,4 @@
-import { defaultPatternCoverage, gradientStops, svgPattern } from './paint.js?v=9';
+import { defaultPatternCoverage, gradientStops, svgPattern } from './paint.js?v=10';
 import { bindRangeWheel, bindWheelStep, updateSliderProgress } from './slider.js?v=10';
 
 const rainbowColors = {
@@ -11,9 +11,15 @@ const rainbowColors = {
   '紫': '#A347C5',
 };
 const solidPresets = [['白', '#FFFFFF'], ['黒', '#000000'], ...Object.entries(rainbowColors)];
+const rainbowPalette = Object.values(rainbowColors);
 const gradientPresets = {
-  pair: ['#3158D4', '#E44B87'],
-  rainbow: Object.values(rainbowColors),
+  pair: gradientPaint(['#3158D4', '#E44B87']),
+  rainbow: gradientPaint(rainbowPalette),
+};
+const hueWheelPreset = {
+  ...gradientPresets.rainbow,
+  gradientType: 'conic',
+  angle: 0,
 };
 
 function gradientPaint(colors) {
@@ -34,8 +40,15 @@ function swatchBackground(paint) {
     case 'solid':
       return color(paint);
     case 'gradient': {
-      const stops = gradientStops(paint);
-      return `linear-gradient(${paint.angle}deg, ${stops.map(stop => color(stop) + ' ' + (stop.position * 100) + '%').join(', ')})`;
+      const stops = gradientStops(paint).map(stop => color(stop) + ' ' + (stop.position * 100) + '%').join(', ');
+      switch (paint.gradientType) {
+        case 'radial':
+          return `radial-gradient(circle farthest-corner, ${stops})`;
+        case 'conic':
+          return `conic-gradient(from ${paint.angle}deg, ${stops})`;
+        default:
+          return `linear-gradient(${paint.angle}deg, ${stops})`;
+      }
     }
     case 'pattern': {
       const size = Math.sqrt(8 * paint.size);
@@ -160,8 +173,13 @@ export function createPaintEditor(compositeFields, onApply) {
   const solidPicker = find('solid-picker');
   const solidHex = find('solid-hex');
   const solidAlpha = find('solid-alpha');
+  const gradientType = find('gradient-type');
   const angle = find('paint-angle');
+  const angleRow = find('paint-angle-row');
+  const angleLabel = find('paint-angle-label');
   const gradientOpacity = find('gradient-opacity');
+  const smoothSeam = find('gradient-smooth-seam');
+  const rainbowSwatch = dialog.querySelector('[data-preset="rainbow"] .paint-swatch span');
   const stopSlider = find('paint-stop-slider');
   const stopThumbs = new WeakMap();
   const list = find('paint-stops');
@@ -197,6 +215,7 @@ export function createPaintEditor(compositeFields, onApply) {
   }]));
   let paintByTarget = new Map();
   let target;
+  let gradientDraft;
   let imageDraft;
   let pendingImage;
   let stopDrag;
@@ -255,9 +274,9 @@ export function createPaintEditor(compositeFields, onApply) {
           return [name, { ...pattern, baseAlpha: baseAlpha * alpha, inkAlpha: inkAlpha * alpha, coverage, angle }];
         }
         if (paint?.kind === 'gradient') {
-          const { transparency = 0, ...gradient } = paint;
+          const { kind, gradientType: type = 'linear', transparency = 0, smoothSeam = true, ...gradient } = paint;
           const opacity = gradient.opacity ?? Number((100 - transparency).toFixed(12));
-          return [name, { ...gradient, opacity }];
+          return [name, { kind, gradientType: type, ...gradient, opacity, ...(type === 'conic' ? { smoothSeam } : {}) }];
         }
         if (paint?.kind === 'solid') return [name, paint];
       } catch (error) {
@@ -282,7 +301,14 @@ export function createPaintEditor(compositeFields, onApply) {
       case 'solid':
         return { kind, hex: readColor(solidPicker, solidHex), alpha: readNumber(solidAlpha) / 100 };
       case 'gradient':
-        return { kind, angle: readNumber(angle), stops: readStops(), opacity: readNumber(gradientOpacity) };
+        return {
+          kind,
+          gradientType: gradientType.value,
+          angle: readNumber(angle),
+          stops: readStops(),
+          opacity: readNumber(gradientOpacity),
+          ...(gradientType.value === 'conic' ? { smoothSeam: smoothSeam.checked } : {}),
+        };
       case 'pattern':
         return {
           kind,
@@ -311,7 +337,10 @@ export function createPaintEditor(compositeFields, onApply) {
   function refreshPreview() {
     const paint = readDraft();
     if (paint.kind === 'gradient') {
-      stopSlider.style.setProperty('--stop-gradient', swatchBackground({ ...paint, angle: 90 }));
+      angleRow.hidden = angle.disabled = paint.gradientType === 'radial';
+      angleLabel.textContent = paint.gradientType === 'conic' ? '開始角度' : '向き';
+      smoothSeam.parentElement.hidden = smoothSeam.disabled = paint.gradientType !== 'conic';
+      stopSlider.style.setProperty('--stop-gradient', swatchBackground({ ...paint, gradientType: 'linear', angle: 90 }));
       for (const [index, stop] of paint.stops.entries()) {
         const thumb = stopSlider.children[index];
         const percent = Number((stop.position * 100).toFixed(8));
@@ -461,12 +490,15 @@ export function createPaintEditor(compositeFields, onApply) {
     return hex;
   }
 
-  function loadGradient(paint) {
+  function loadStops(stops) {
     endStopDrag();
-    angle.value = paint.angle;
     list.replaceChildren();
-    paint.stops.forEach(addStop);
+    stops.forEach(addStop);
     refreshStops();
+  }
+
+  function updateRainbowSwatch() {
+    updateSwatch(rainbowSwatch, gradientDraft.conic ? hueWheelPreset : gradientPresets.rainbow);
   }
 
   function showImageStatus(message, error = false) {
@@ -516,9 +548,20 @@ export function createPaintEditor(compositeFields, onApply) {
       };
       solidPicker.value = solidHex.value = solid.hex;
       solidAlpha.value = solid.alpha * 100;
-      const second = solid.hex === gradientPresets.pair[1] ? gradientPresets.pair[0] : gradientPresets.pair[1];
-      loadGradient(paint.kind === 'gradient' ? paint : gradientPaint([solid.hex, second]));
-      gradientOpacity.value = paint.kind === 'gradient' ? paint.opacity : 100;
+      const [first, second] = gradientPresets.pair.stops;
+      const gradient = paint.kind === 'gradient' ? paint
+        : gradientPaint([solid.hex, solid.hex === second.hex ? first.hex : second.hex]);
+      const conic = gradient.gradientType === 'conic';
+      gradientDraft = {
+        conic,
+        alternate: conic ? { stops: gradient.stops, angle: angle.defaultValue } : hueWheelPreset,
+      };
+      gradientType.value = gradient.gradientType ?? 'linear';
+      angle.value = gradient.angle;
+      gradientOpacity.value = gradient.opacity ?? 100;
+      smoothSeam.checked = gradient.smoothSeam ?? smoothSeam.defaultChecked;
+      loadStops(gradient.stops);
+      updateRainbowSwatch();
       patternType.value = pattern.pattern;
       patternAngle.value = pattern.angle;
       patternSize.value = pattern.size;
@@ -578,15 +621,26 @@ export function createPaintEditor(compositeFields, onApply) {
     solidPresetGroup.append(button);
   }
 
-  for (const [name, colors] of Object.entries(gradientPresets)) {
-    const preset = gradientPaint(colors);
+  for (const [name, preset] of Object.entries(gradientPresets)) {
     const button = dialog.querySelector('[data-preset="' + name + '"]');
     updateSwatch(button.querySelector('.paint-swatch span'), preset);
     button.addEventListener('click', () => {
-      loadGradient(preset);
+      const useHueWheel = name === 'rainbow' && gradientDraft.conic;
+      if (!gradientDraft.conic) angle.value = preset.angle;
+      loadStops(useHueWheel ? hueWheelPreset.stops : preset.stops);
       refreshPreview();
     });
   }
+
+  gradientType.addEventListener('input', () => {
+    const conic = gradientType.value === 'conic';
+    if (conic === gradientDraft.conic) return;
+    const { alternate } = gradientDraft;
+    gradientDraft = { conic, alternate: { stops: readStops(), angle: readNumber(angle) } };
+    angle.value = alternate.angle;
+    loadStops(alternate.stops);
+    updateRainbowSwatch();
+  });
 
   list.addEventListener('keydown', event => {
     const handle = event.target.closest('.paint-reorder');

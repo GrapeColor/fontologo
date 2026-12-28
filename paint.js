@@ -6,9 +6,27 @@ export const defaultPatternCoverage = {
 
 const patternTilePath = 'M0 0H1V1H0Z';
 
-export function gradientStops({ stops, opacity = 100 }) {
-  return stops.map(stop => ({ ...stop, alpha: stop.alpha * (opacity / 100) }))
+export function gradientStops({ stops, opacity = 100, gradientType, smoothSeam = true }) {
+  const sorted = stops.map(stop => ({ ...stop, alpha: stop.alpha * (opacity / 100) }))
     .sort((a, b) => a.position - b.position);
+  if (gradientType !== 'conic' || !smoothSeam || sorted.length < 2) return sorted;
+
+  const next = sorted.findIndex(stop => stop.position > 0);
+  if (next === -1) return sorted;
+  const first = sorted[Math.max(0, next - 1)];
+  const last = sorted[sorted.length - 1];
+  const matchesFirst = stop => stop.alpha === first.alpha
+    && (first.alpha === 0 || stop.hex.toUpperCase() === first.hex.toUpperCase());
+  if (matchesFirst(last) && (last.position < 1 || matchesFirst(sorted.find(stop => stop.position === 1)))) {
+    return sorted;
+  }
+
+  if (last.position === 1) {
+    const scale = (sorted.length - 1) / sorted.length;
+    for (const stop of sorted) stop.position *= scale;
+  }
+  sorted.push({ ...first, position: 1 });
+  return sorted;
 }
 
 export function patternPath({ pattern, coverage }) {
