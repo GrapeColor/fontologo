@@ -203,6 +203,7 @@ button:disabled { cursor: wait; opacity: .65; }
 }
 .preview {
   --preview-controls-offset: 0px;
+  --preview-fit-top: 39px;
   --preview-fit-bottom: calc(57px + var(--preview-controls-offset));
   min-width: 0;
   min-height: 0;
@@ -267,7 +268,7 @@ button:disabled { cursor: wait; opacity: .65; }
   user-select: none;
   cursor: grab;
 }
-.stage:has(#fit[aria-pressed="true"]) .viewport { inset: 39px 0 var(--preview-fit-bottom); }
+.stage:has(#fit[aria-pressed="true"]) .viewport { inset: var(--preview-fit-top) 0 var(--preview-fit-bottom); }
 .viewport.is-dragging { cursor: grabbing; }
 .canvas-area {
   min-height: 100%;
@@ -920,6 +921,8 @@ input[type="number"] { touch-action: manipulation; }
   .workspace:has(> .inspector[hidden]) .preview { --preview-controls-offset: 24px; }
   .workspace:has(> .inspector:not([hidden])) .preview { --preview-fit-bottom: 16px; }
   .workspace:has(> .inspector:not([hidden])) .zoom { display: none; }
+  .preview { --preview-fit-top: 0px; }
+  #dimensions { display: none; }
   .inspector-toggle {
     top: auto;
     right: 50%;
