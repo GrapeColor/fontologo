@@ -119,8 +119,16 @@ export function patternTileHeightRatio({ pattern }) {
   return pattern === 'uroko' ? Math.sqrt(3) : 1;
 }
 
-export function patternRotation({ pattern, angle = 0 }) {
-  return angle + (pattern === 'checker' ? 45 : 0);
+export function patternBaseRotation(pattern) {
+  return pattern === 'checker' ? 45 : 0;
+}
+
+export function patternTransform({ pattern, angle = 0, stretch = 100 }, x, y) {
+  return new DOMMatrix()
+    .translateSelf(x, y)
+    .rotateSelf(angle)
+    .scaleSelf(stretch / 100, 1)
+    .rotateSelf(patternBaseRotation(pattern));
 }
 
 export function patternBlurDeviation({ blur = 0, coverage }) {
@@ -129,11 +137,11 @@ export function patternBlurDeviation({ blur = 0, coverage }) {
 
 export function svgPattern(paint, id, x, y, size = paint.size) {
   const { colors, baseAlpha, inkAlpha } = paint;
-  const angle = patternRotation(paint);
-  const transform = angle ? ` patternTransform="rotate(${angle} ${x} ${y})"` : '';
+  const matrix = patternTransform(paint, x, y);
+  const transform = matrix.isIdentity ? '' : ` patternTransform="${matrix}"`;
   const inkPath = patternPath(paint);
   const heightRatio = patternTileHeightRatio(paint);
-  const pattern = `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${x}" y="${y}" width="${size}" height="${size * heightRatio}" viewBox="0 0 1 1" preserveAspectRatio="none"${transform}>`;
+  const pattern = `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${size}" height="${size * heightRatio}" viewBox="0 0 1 1" preserveAspectRatio="none"${transform}>`;
   const blur = patternBlurDeviation(paint);
   if (!blur) return `${pattern}
       <path d="${patternTilePath} ${inkPath}" fill-rule="evenodd" fill="${colors[0]}" fill-opacity="${baseAlpha}"/>

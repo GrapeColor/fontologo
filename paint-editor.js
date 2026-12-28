@@ -1,4 +1,4 @@
-import { defaultPatternCoverage, gradientStops, patternRotation, svgPattern } from './paint.js?v=15';
+import { defaultPatternCoverage, gradientStops, patternBaseRotation, svgPattern } from './paint.js?v=16';
 import { bindRangeWheel, bindWheelStep, updateSliderProgress } from './slider.js?v=10';
 
 const rainbowColors = {
@@ -190,6 +190,7 @@ export function createPaintEditor(compositeFields, onApply) {
   const patternAngle = find('pattern-angle');
   const patternSize = find('pattern-size');
   const patternCoverage = find('pattern-coverage');
+  const patternStretch = find('pattern-stretch');
   const patternBlur = find('pattern-blur');
   const patternBase = find('pattern-base');
   const patternBaseHex = find('pattern-base-hex');
@@ -273,14 +274,14 @@ export function createPaintEditor(compositeFields, onApply) {
           const wasDiamond = paint.pattern === 'diamond';
           const { alpha = 1, baseAlpha = 1, inkAlpha = 1,
             coverage = wasDiamond ? 32 : defaultPatternCoverage[paint.pattern],
-            angle: savedAngle = 0, blur = 0, pattern: savedPattern, ...style } = paint;
+            angle: savedAngle = 0, stretch = 100, blur = 0, pattern: savedPattern, ...style } = paint;
           const pattern = wasDiamond ? 'checker' : savedPattern;
           let angle = savedAngle;
           if (wasDiamond) {
-            angle -= patternRotation({ pattern });
+            angle -= patternBaseRotation(pattern);
             if (angle < -180) angle += 360;
           }
-          return [name, { ...style, pattern, baseAlpha: baseAlpha * alpha, inkAlpha: inkAlpha * alpha, coverage, angle, blur }];
+          return [name, { ...style, pattern, baseAlpha: baseAlpha * alpha, inkAlpha: inkAlpha * alpha, coverage, angle, stretch, blur }];
         }
         if (paint?.kind === 'gradient') {
           const { kind, gradientType: type = 'linear', transparency = 0, smoothSeam = true, ...gradient } = paint;
@@ -328,6 +329,7 @@ export function createPaintEditor(compositeFields, onApply) {
           inkAlpha: readNumber(patternInkAlpha) / 100,
           coverage: readNumber(patternCoverage),
           angle: readNumber(patternAngle),
+          stretch: readNumber(patternStretch),
           blur: readNumber(patternBlur),
         };
       case 'image':
@@ -577,6 +579,7 @@ export function createPaintEditor(compositeFields, onApply) {
       patternSize.value = pattern.size;
       patternCoverage.defaultValue = defaultPatternCoverage[pattern.pattern];
       patternCoverage.value = pattern.coverage;
+      patternStretch.value = pattern.stretch ?? patternStretch.defaultValue;
       patternBlur.value = pattern.blur;
       patternBase.value = patternBaseHex.value = pattern.colors[0].toUpperCase();
       patternInk.value = patternInkHex.value = pattern.colors[1].toUpperCase();
