@@ -346,9 +346,12 @@ button:disabled { cursor: wait; opacity: .65; }
 #status, .field-status { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 #status {
   position: absolute;
-  bottom: calc(var(--preview-fit-bottom) + 8px);
-  left: 12px;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
   max-width: calc(100% - 24px);
+  text-align: center;
 }
 #status:not(:empty) {
   padding: 6px 9px;

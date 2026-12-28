@@ -1084,7 +1084,7 @@ async function exportImage(action) {
     }
     const filename = 'fontologo-' + width + 'x' + height + '.' + format;
     download(blob, filename);
-    report(status, filename + ' をダウンロードしました。');
+    report(status, filename + ' を保存しました。');
   } catch (error) {
     console.warn('Export failed', error);
     const message = copying

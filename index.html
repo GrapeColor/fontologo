@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=85">
-  <script type="module" src="./app.js?v=90"></script>
+  <link rel="stylesheet" href="./styles.css?v=86">
+  <script type="module" src="./app.js?v=91"></script>
 </head>
 <body>
   <header class="topbar">
@@ -44,6 +44,7 @@
         <span class="download-icon" aria-hidden="true"></span><span class="download-label">保存</span>
       </button>
     </div>
+    <p id="status" role="status"></p>
   </header>
   <main class="workspace">
     <section class="preview" aria-label="プレビュー">
@@ -64,7 +65,6 @@
           </div>
           <button type="button" id="fit" aria-pressed="true">自動</button>
         </div>
-        <p id="status" role="status"></p>
       </div>
       <button type="button" id="inspector-toggle" class="ghost inspector-toggle" aria-controls="inspector" aria-expanded="true" aria-label="設定を隠す" data-tooltip="設定を隠す"></button>
     </section>
