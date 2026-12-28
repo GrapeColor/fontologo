@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=77">
-  <script type="module" src="./app.js?v=85"></script>
+  <link rel="stylesheet" href="./styles.css?v=78">
+  <script type="module" src="./app.js?v=86"></script>
 </head>
 <body>
   <header class="topbar">
@@ -163,15 +163,6 @@
                     <label for="line-height">行間</label>
                     <input type="range" data-target="line-height" min="0.5" max="3" step="0.01" value="0.95" aria-label="行間のスライダー">
                     <div class="unit"><input id="line-height" name="lineHeight" type="number" step="0.01" value="0.95" required><span>em</span></div>
-                  </div>
-                  <div class="metric" id="manual-stretch">
-                    <label for="stretch">横・縦比</label>
-                    <input type="range" data-target="stretch" min="25" max="300" step="1" value="100" aria-label="横・縦比のスライダー">
-                    <div class="unit"><input id="stretch" name="stretch" type="number" min="25" max="300" step="1" value="100" required><span>%</span></div>
-                  </div>
-                  <div class="metric" id="auto-stretch" hidden>
-                    <label for="layout-stretch">横・縦比 <span class="auto-size-label">自動</span></label>
-                    <div class="unit"><input id="layout-stretch" type="text" readonly><span>%</span></div>
                   </div>
                 </div>
               </div>
@@ -371,6 +362,21 @@
                   <label for="text-offset-y">縦オフセット
                     <span class="unit"><input id="text-offset-y" name="textOffsetY" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
                   </label>
+                </div>
+                <div class="metric">
+                  <label id="stretch-label" for="stretch">横・縦比</label>
+                  <div class="stretch-options">
+                    <label class="checkbox-label" hidden>
+                      <input id="stretch-auto" name="stretchAuto" type="checkbox" aria-label="横・縦比を自動調整" checked>自動
+                    </label>
+                    <input type="range" data-target="stretch" min="25" max="300" step="1" value="100" aria-label="横・縦比のスライダー">
+                  </div>
+                  <div class="unit" id="manual-stretch">
+                    <input id="stretch" name="stretch" type="number" min="25" max="300" step="1" value="100" required><span>%</span>
+                  </div>
+                  <div class="unit" id="auto-stretch" hidden>
+                    <input id="layout-stretch" type="text" aria-labelledby="stretch-label" readonly><span>%</span>
+                  </div>
                 </div>
                 <div class="metric">
                   <label for="rotation">傾き</label>

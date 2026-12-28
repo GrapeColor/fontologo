@@ -51,6 +51,7 @@ const layoutWidth = find('layout-width');
 const layoutHeight = find('layout-height');
 const layoutFontSize = find('layout-font-size');
 const layoutStretch = find('layout-stretch');
+const stretchSlider = form.querySelector('[data-target="stretch"]');
 const fontStatus = find('font-status');
 const fontSearch = find('local-font-search');
 const fontPicker = createFontPicker(find('system-panel'), selectSystemFont);
@@ -436,6 +437,10 @@ function outputPreset() {
   return fields.format.value === 'emoji' ? emojiPreset : undefined;
 }
 
+function usesAutoStretch(preset) {
+  return Boolean(preset) && fields.stretchAuto.checked;
+}
+
 function readDesign(preset) {
   const layoutMode = preset?.layoutMode ?? fields.layoutMode.value;
   const paddingMode = fields.paddingMode.value;
@@ -458,7 +463,7 @@ function readDesign(preset) {
     fontSize: layoutMode === 'image' ? undefined : readNumber('fontSize'),
     spacing: readNumber('spacing'),
     lineHeight: readNumber('lineHeight'),
-    stretch: preset ? null : readNumber('stretch') / 100,
+    stretch: usesAutoStretch(preset) ? null : readNumber('stretch') / 100,
     foreground: paints.read('foreground'),
     foregroundComposite: compositeFields.foreground.value,
     background: paints.read('background'),
@@ -660,9 +665,11 @@ function refreshLayoutControls() {
   const sizeLabel = fixedImageSize ? '固定' : '自動';
   find('width-size-label').textContent = sizeLabel;
   find('height-size-label').textContent = sizeLabel;
-  find('manual-stretch').hidden = fixedImageSize;
-  fields.stretch.disabled = fixedImageSize;
-  find('auto-stretch').hidden = !fixedImageSize;
+  const autoStretch = usesAutoStretch(preset);
+  fields.stretchAuto.closest('label').hidden = !fixedImageSize;
+  find('manual-stretch').hidden = fields.stretch.disabled = autoStretch;
+  stretchSlider.hidden = stretchSlider.disabled = autoStretch;
+  find('auto-stretch').hidden = !autoStretch;
   const paddingControls = find('padding-controls');
   paddingControls.hidden = mode === 'both';
   paddingControls.disabled = mode === 'both';
@@ -745,7 +752,9 @@ for (const controls of decorationControls) {
 form.addEventListener('input', (event) => {
   const field = event.target;
   if (field === fontSearch) return;
-  if (field.name === 'layoutMode' || field.name === 'format') refreshLayoutControls();
+  if (field.name === 'layoutMode' || field.name === 'format' || field === fields.stretchAuto) {
+    refreshLayoutControls();
+  }
   if (field.name === 'paddingMode') changePaddingMode();
   if (field.name === 'source') {
     cancelFontLoad();
