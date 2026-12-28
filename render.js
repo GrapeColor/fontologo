@@ -1,4 +1,4 @@
-import { gradientStops, imagePlacement, patternBlurDeviation, patternPath, svgPattern } from './paint.js?v=11';
+import { gradientStops, imagePlacement, patternBlurDeviation, patternPath, patternRotation, svgPattern } from './paint.js?v=13';
 
 const autoFontSize = 100;
 const cutoutPaint = { kind: 'solid', hex: '#ffffff', alpha: 1 };
@@ -531,7 +531,7 @@ function fillSurface(ctx, paint, bounds, region = bounds) {
     }
     const pattern = ctx.createPattern(patternCanvas, 'repeat');
     const scale = paint.size / patternCanvas.width;
-    pattern.setTransform(new DOMMatrix().translateSelf(left, top).rotateSelf(paint.angle ?? 0).scaleSelf(scale));
+    pattern.setTransform(new DOMMatrix().translateSelf(left, top).rotateSelf(patternRotation(paint)).scaleSelf(scale));
     ctx.fillStyle = pattern;
   } else {
     ctx.fillStyle = paint.kind === 'solid' ? paint.hex : canvasGradient(ctx, paint, surfaceGradientGeometry(paint, bounds));

@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="stylesheet" href="./styles.css?v=88">
-  <script type="module" src="./app.js?v=101"></script>
+  <script type="module" src="./app.js?v=103"></script>
 </head>
 <body>
   <header class="topbar">
@@ -526,11 +526,13 @@
         </fieldset>
         <fieldset class="paint-options" data-kind="pattern" hidden disabled>
           <div class="pair">
-            <label>種類
+            <label>パターン
               <select id="pattern-type">
                 <option value="stripes">ストライプ</option>
+                <option value="dots">水玉</option>
                 <option value="checker">市松</option>
-                <option value="dots">ドット</option>
+                <option value="grid">グリッド</option>
+                <option value="zigzag">ジグザグ</option>
               </select>
             </label>
             <label>角度

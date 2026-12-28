@@ -1,4 +1,4 @@
-import { defaultPatternCoverage, gradientStops, svgPattern } from './paint.js?v=11';
+import { defaultPatternCoverage, gradientStops, patternRotation, svgPattern } from './paint.js?v=13';
 import { bindRangeWheel, bindWheelStep, updateSliderProgress } from './slider.js?v=10';
 
 const rainbowColors = {
@@ -270,9 +270,17 @@ export function createPaintEditor(compositeFields, onApply) {
           }];
         }
         if (paint?.kind === 'pattern') {
+          const wasDiamond = paint.pattern === 'diamond';
           const { alpha = 1, baseAlpha = 1, inkAlpha = 1,
-            coverage = defaultPatternCoverage[paint.pattern], angle = 0, blur = 0, ...pattern } = paint;
-          return [name, { ...pattern, baseAlpha: baseAlpha * alpha, inkAlpha: inkAlpha * alpha, coverage, angle, blur }];
+            coverage = wasDiamond ? 32 : defaultPatternCoverage[paint.pattern],
+            angle: savedAngle = 0, blur = 0, pattern: savedPattern, ...style } = paint;
+          const pattern = wasDiamond ? 'checker' : savedPattern;
+          let angle = savedAngle;
+          if (wasDiamond) {
+            angle -= patternRotation({ pattern });
+            if (angle < -180) angle += 360;
+          }
+          return [name, { ...style, pattern, baseAlpha: baseAlpha * alpha, inkAlpha: inkAlpha * alpha, coverage, angle, blur }];
         }
         if (paint?.kind === 'gradient') {
           const { kind, gradientType: type = 'linear', transparency = 0, smoothSeam = true, ...gradient } = paint;

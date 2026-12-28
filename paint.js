@@ -1,7 +1,9 @@
 export const defaultPatternCoverage = {
   stripes: 50,
-  checker: 50,
   dots: 19.635,
+  checker: 50,
+  grid: 25,
+  zigzag: 28,
 };
 
 const patternTilePath = 'M0 0H1V1H0Z';
@@ -39,8 +41,6 @@ export function patternPath({ pattern, coverage }) {
       const edge = 1 - half;
       return `M0 0H${half}L0 ${half}Z M${edge} 0H1V${half}L${half} 1H0V${edge}Z M1 ${edge}V1H${edge}Z`;
     }
-    case 'checker':
-      return `M0 0H${fraction}V.5H0Z M${1 - fraction} .5H1V1H${1 - fraction}Z`;
     case 'dots': {
       if (fraction <= Math.PI / 4) {
         const radius = Math.sqrt(fraction / Math.PI);
@@ -54,7 +54,32 @@ export function patternPath({ pattern, coverage }) {
       const arc = `A${radius} ${radius} 0 0 1`;
       return `M${radius} 0H${edge}${arc} 1 ${radius}V${edge}${arc} ${edge} 1H${radius}${arc} 0 ${edge}V${radius}${arc} ${radius} 0Z`;
     }
+    case 'checker': {
+      if (fraction <= 0.5) {
+        const halfDiagonal = Math.sqrt(fraction / 2);
+        const near = 0.5 - halfDiagonal;
+        const far = 0.5 + halfDiagonal;
+        return `M.5 ${near}L${far} .5L.5 ${far}L${near} .5Z`;
+      }
+      const corner = Math.sqrt((1 - fraction) / 2);
+      const edge = 1 - corner;
+      return `M${corner} 0H${edge}L1 ${corner}V${edge}L${edge} 1H${corner}L0 ${edge}V${corner}Z`;
+    }
+    case 'grid': {
+      const corner = Math.sqrt(1 - fraction) / 2;
+      const edge = 1 - corner;
+      return `M${corner} 0H${edge}V${corner}H1V${edge}H${edge}V1H${corner}V${edge}H0V${corner}H${corner}Z`;
+    }
+    case 'zigzag': {
+      const halfBand = fraction / 2;
+      const edge = 1 - halfBand;
+      return `M0 0H${halfBand}L.5 ${0.5 - halfBand}L${edge} 0H1V${halfBand}L.5 ${0.5 + halfBand}L0 ${halfBand}Z M0 ${edge}L${halfBand} 1H0Z M${edge} 1L1 ${edge}V1Z`;
+    }
   }
+}
+
+export function patternRotation({ pattern, angle = 0 }) {
+  return angle + (pattern === 'checker' ? 45 : 0);
 }
 
 export function patternBlurDeviation({ blur = 0, coverage }) {
@@ -62,7 +87,8 @@ export function patternBlurDeviation({ blur = 0, coverage }) {
 }
 
 export function svgPattern(paint, id, x, y, size = paint.size) {
-  const { colors, baseAlpha, inkAlpha, angle = 0 } = paint;
+  const { colors, baseAlpha, inkAlpha } = paint;
+  const angle = patternRotation(paint);
   const transform = angle ? ` patternTransform="rotate(${angle} ${x} ${y})"` : '';
   const inkPath = patternPath(paint);
   const pattern = `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1 1"${transform}>`;
