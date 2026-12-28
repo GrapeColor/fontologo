@@ -506,7 +506,7 @@ function blurredPatternInk(path, blur) {
   return ink;
 }
 
-function fillSurface(ctx, paint, bounds, region = bounds) {
+function fillSurface(ctx, paint, bounds, region = bounds, gradient) {
   if (paint.kind === 'image') {
     drawImagePaint(ctx, paint, bounds);
     return;
@@ -551,7 +551,9 @@ function fillSurface(ctx, paint, bounds, region = bounds) {
     pattern.setTransform(patternTransform(paint, left, top).scaleSelf(scaleX, scaleY));
     ctx.fillStyle = pattern;
   } else {
-    ctx.fillStyle = paint.kind === 'solid' ? paint.hex : canvasGradient(ctx, paint, surfaceGradientGeometry(paint, bounds));
+    ctx.fillStyle = paint.kind === 'solid'
+      ? paint.hex
+      : canvasGradient(ctx, paint, gradient ?? surfaceGradientGeometry(paint, bounds));
   }
   ctx.fillRect(region.left, region.top, region.right - region.left, region.bottom - region.top);
 }
@@ -574,6 +576,27 @@ function effectBounds(geometry, effect) {
   const centerY = b * x + d * y + f;
   const { width, height } = projectedSize(bounds.right - x, bounds.bottom - y, projection);
   return { left: centerX - width, right: centerX + width, top: centerY - height, bottom: centerY + height };
+}
+
+function effectTexture(geometry, effect, paint, bounds) {
+  if (paint.kind === 'solid' && paint.alpha === 1) return null;
+  if (paint.kind === 'pattern' && paint.baseAlpha === 1 && paint.inkAlpha === 1) return null;
+  if (paint.kind === 'gradient' && (paint.opacity ?? 100) === 100 && paint.stops.every(stop => stop.alpha === 1)) return null;
+  if (paint.kind === 'image') return { paint, bounds };
+
+  const textureBounds = effectBounds(geometry, { ...effect, size: 0 });
+  if (!isLinearGradient(paint) || !geometry.projection) return { paint, bounds: textureBounds };
+
+  const { a, b, c, d, e, f } = geometry.projection;
+  const { offsetX, offsetY } = effect;
+  const { x1, y1, x2, y2 } = gradientLine(geometry.inkBounds, paint.angle);
+  const projectX = (x, y) => a * (x + offsetX) + c * (y + offsetY) + e;
+  const projectY = (x, y) => b * (x + offsetX) + d * (y + offsetY) + f;
+  return {
+    paint,
+    bounds: textureBounds,
+    gradient: { x1: projectX(x1, y1), y1: projectY(x1, y1), x2: projectX(x2, y2), y2: projectY(x2, y2) },
+  };
 }
 
 function paintDecoration(ctx, decorationPath, fill, strokeWidth) {
@@ -635,25 +658,33 @@ function blurMask(source, blur) {
   return ctx;
 }
 
-function maskImagePaint(mask, paint, bounds, transform) {
+function imagePaintLayer({ width, height }, paint, bounds, transform) {
   imagePaintCanvas ??= document.createElement('canvas');
-  if (imagePaintCanvas.width !== mask.width) imagePaintCanvas.width = mask.width;
-  if (imagePaintCanvas.height !== mask.height) imagePaintCanvas.height = mask.height;
+  if (imagePaintCanvas.width !== width) imagePaintCanvas.width = width;
+  if (imagePaintCanvas.height !== height) imagePaintCanvas.height = height;
   const ctx = imagePaintCanvas.getContext('2d');
-  ctx.clearRect(0, 0, mask.width, mask.height);
+  ctx.clearRect(0, 0, width, height);
   ctx.save();
   ctx.setTransform(...transform);
   drawImagePaint(ctx, paint, bounds);
-  ctx.resetTransform();
+  ctx.restore();
+  return ctx;
+}
+
+function maskImagePaint(mask, paint, bounds, transform) {
+  const ctx = imagePaintLayer(mask, paint, bounds, transform);
+  ctx.save();
   ctx.globalCompositeOperation = 'destination-in';
   ctx.drawImage(mask, 0, 0);
   ctx.restore();
   return imagePaintCanvas;
 }
 
-function drawEffect(ctx, geometry, effect, ratioX, ratioY, decorationPaint = 'all') {
+function drawEffect(ctx, geometry, effect, ratioX, ratioY, { foreground, decorationPaint = 'all' } = {}) {
+  if (foreground && !visiblePaint(foreground)) return;
   const { canvas } = ctx;
   const bounds = effectBounds(geometry, effect);
+  const texture = foreground && effectTexture(geometry, effect, foreground, bounds);
   const { paint } = effect;
   const solid = paint.kind === 'solid' ? paint : null;
   const blur = effect.blur * Math.sqrt(ratioX * ratioY);
@@ -680,6 +711,7 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY, decorationPaint = 'al
   const sampleX = layerWidth / width;
   const sampleY = layerHeight / height;
   const paintTransform = [sampleX * ratioX, 0, 0, sampleY * ratioY, -left * sampleX, -top * sampleY];
+  const region = { left: left / ratioX, top: top / ratioY, right: right / ratioX, bottom: bottom / ratioY };
   layer.setTransform(...paintTransform);
   if (geometry.projection) {
     const { a, b, c, d, e, f } = geometry.projection;
@@ -692,6 +724,20 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY, decorationPaint = 'al
     decorationPaint,
   });
 
+  if (texture) {
+    layer.save();
+    layer.globalCompositeOperation = 'destination-in';
+    if (texture.paint.kind === 'image') {
+      const surface = imagePaintLayer(effectCanvas, texture.paint, texture.bounds, paintTransform);
+      layer.resetTransform();
+      layer.drawImage(surface.canvas, 0, 0);
+    } else {
+      layer.setTransform(...paintTransform);
+      fillSurface(layer, texture.paint, texture.bounds, region, texture.gradient);
+    }
+    layer.restore();
+  }
+
   const mask = blurPaintMask ? blurMask(effectCanvas, blur * Math.sqrt(sampleX * sampleY)) : layer;
   let colored = mask.canvas;
   if (paint.kind === 'image') {
@@ -701,7 +747,6 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY, decorationPaint = 'al
     } : bounds;
     colored = maskImagePaint(mask.canvas, paint, paintBounds, paintTransform);
   } else if (!solid) {
-    const region = { left: left / ratioX, top: top / ratioY, right: right / ratioX, bottom: bottom / ratioY };
     mask.save();
     mask.setTransform(...paintTransform);
     mask.globalCompositeOperation = 'source-in';
@@ -759,16 +804,16 @@ export function drawLogo(canvas, design, geometry) {
     ctx.globalCompositeOperation = 'destination-out';
     for (const effect of geometry.effects) {
       if (effect.composite === 'cutout') {
-        drawEffect(ctx, geometry, { ...effect, paint: cutoutPaint }, ratioX, ratioY);
+        drawEffect(ctx, geometry, { ...effect, paint: cutoutPaint }, ratioX, ratioY, { foreground });
       }
     }
     if (foregroundComposite === 'cutout') {
-      drawEffect(ctx, geometry, foregroundMask(cutoutPaint), ratioX, ratioY, decorationPaint);
+      drawEffect(ctx, geometry, foregroundMask(cutoutPaint), ratioX, ratioY, { decorationPaint });
     }
     ctx.restore();
   }
   for (const effect of geometry.effects) {
-    if (visiblePaint(effect.paint)) drawEffect(ctx, geometry, effect, ratioX, ratioY);
+    if (visiblePaint(effect.paint)) drawEffect(ctx, geometry, effect, ratioX, ratioY, { foreground });
   }
   if (projection) {
     const { a, b, c, d, e, f } = projection;
@@ -776,7 +821,7 @@ export function drawLogo(canvas, design, geometry) {
   }
   if (usesTextMask(foreground) || (linkedDecoration && foreground.kind === 'solid' && foreground.alpha < 1)) {
     if (geometry.inkBounds && visiblePaint(foreground)) {
-      drawEffect(ctx, geometry, foregroundMask(foreground), ratioX, ratioY, decorationPaint);
+      drawEffect(ctx, geometry, foregroundMask(foreground), ratioX, ratioY, { decorationPaint });
     }
   } else {
     ctx.save();
@@ -845,11 +890,11 @@ function svgRegion({ left, top, right, bottom }) {
   return `x="${coordinate(left)}" y="${coordinate(top)}" width="${coordinate(right - left)}" height="${coordinate(bottom - top)}"`;
 }
 
-function svgConicSurface(paint, bounds, region, mask) {
-  const left = Math.max(region.left, Math.floor(bounds.left) - 2);
-  const top = Math.max(region.top, Math.floor(bounds.top) - 2);
-  const right = Math.min(region.right, Math.ceil(bounds.right) + 2);
-  const bottom = Math.min(region.bottom, Math.ceil(bounds.bottom) + 2);
+function svgConicSurface(paint, bounds, region, mask, extent) {
+  const left = Math.max(region.left, Math.floor(extent.left) - 2);
+  const top = Math.max(region.top, Math.floor(extent.top) - 2);
+  const right = Math.min(region.right, Math.ceil(extent.right) + 2);
+  const bottom = Math.min(region.bottom, Math.ceil(extent.bottom) + 2);
   const width = right - left;
   const height = bottom - top;
   if (width <= 0 || height <= 0 || !visiblePaint(paint)) return '';
@@ -888,7 +933,7 @@ export function createLogoSvg(design, geometry) {
     return `fill="url(#${id})"`;
   }
 
-  function svgSurface(paint, id, bounds, region = bounds, mask = '') {
+  function svgSurface(paint, id, bounds, region = bounds, mask = '', { gradient, extent = bounds } = {}) {
     if (paint.kind === 'image') {
       const { centerX, centerY, width, height } = imagePlacement(paint, bounds.right - bounds.left, bounds.bottom - bounds.top);
       const base = paint.underlay && paint.underlay.enabled !== false && paint.alpha > 0
@@ -900,14 +945,14 @@ export function createLogoSvg(design, geometry) {
       return `<g${mask}><svg ${svgRegion(bounds)} overflow="hidden">${base}<image x="${coordinate(centerX - width / 2)}" y="${coordinate(centerY - height / 2)}" width="${coordinate(width)}" height="${coordinate(height)}" href="${paint.src}" preserveAspectRatio="none" opacity="${paint.alpha}"${rotation}/></svg></g>`;
     }
     if (paint.kind === 'gradient' && paint.gradientType === 'conic') {
-      return svgConicSurface(paint, bounds, region, mask);
+      return svgConicSurface(paint, bounds, region, mask, extent);
     }
     let fill;
     if (paint.kind === 'pattern') {
       definitions.push(`    ${svgPattern(paint, id, coordinate(bounds.left), coordinate(bounds.top))}\n`);
       fill = `fill="url(#${id})"`;
     } else {
-      fill = svgFill(paint, id, () => surfaceGradientGeometry(paint, bounds));
+      fill = svgFill(paint, id, () => gradient ?? surfaceGradientGeometry(paint, bounds));
     }
     return `<rect ${svgRegion(region)} ${fill}${mask}/>`;
   }
@@ -971,10 +1016,24 @@ ${definitions.join('')}  </defs>
     </filter>\n`;
   }).join('');
   const effectLayers = effects.map((effect, index) => {
+    if (!visiblePaint(foreground)) return '';
     const filter = effect.blur ? ` filter="url(#effect-${index})"` : '';
     const offset = `translate(${effect.offsetX} ${effect.offsetY})`;
     const { paint } = effect;
     const solid = paint.kind === 'solid' ? paint : null;
+    const bounds = effectBounds(geometry, effect);
+    const halo = Math.ceil(3 * effect.blur) + 2;
+    const region = { left: -halo, top: -halo, right: width + halo, bottom: height + halo };
+    const texture = effectTexture(geometry, effect, foreground, bounds);
+    let mask = '';
+    if (texture) {
+      const id = `effect-texture-${index}`;
+      const surface = svgSurface(texture.paint, id, texture.bounds, region, '', { gradient: texture.gradient, extent: bounds });
+      definitions.push(`    <mask id="mask-${id}" maskUnits="userSpaceOnUse" ${svgRegion(region)} style="mask-type:alpha">
+      ${surface}
+    </mask>\n`);
+      mask = ` mask="url(#mask-${id})"`;
+    }
     const placement = `transform="${projectedTransform}${offset} ${transform}"`;
     function effectShape(color) {
       const stroke = effect.size
@@ -986,23 +1045,16 @@ ${definitions.join('')}  </defs>
       return `<use href="#logo-text" ${placement} ${attributes}/>` + drawnDecorations.map(({ kind }) =>
         decorationShape(kind, placement, attributes)).join('');
     }
+    const maskEffect = layer => mask ? `<g${mask}>${layer}</g>` : layer;
     if (canCutBackground && effect.composite === 'cutout') {
-      backgroundCutouts.push(`<g${filter}>${effectShape(cutoutPaint.hex)}</g>`);
+      backgroundCutouts.push(`<g${filter}>${maskEffect(effectShape(cutoutPaint.hex))}</g>`);
     }
     if (!visiblePaint(paint)) return '';
-    const shape = effectShape(solid?.hex ?? '#ffffff');
-    if (solid) {
-      return `  <g opacity="${solid.alpha}"${filter}>
-    ${shape}
-  </g>
-`;
-    }
-
-    const halo = Math.ceil(3 * effect.blur) + 2;
-    const region = { left: -halo, top: -halo, right: width + halo, bottom: height + halo };
-    const layer = svgMaskedPaint(paint, `effect-${index}`, shape, effectBounds(geometry, effect), region);
+    const layer = solid
+      ? `<g opacity="${solid.alpha}">${effectShape(solid.hex)}</g>`
+      : svgMaskedPaint(paint, `effect-${index}`, effectShape('#ffffff'), bounds, region);
     return `  <g${filter}>
-    ${layer}
+    ${maskEffect(layer)}
   </g>
 `;
   }).join('');
