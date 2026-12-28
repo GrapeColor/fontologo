@@ -783,6 +783,7 @@ input[type="number"] { touch-action: manipulation; }
   max-height: min(760px, calc(100dvh - 26px));
 }
 .paint-header, .paint-actions { padding: 12px 18px; }
+.paint-header, .paint-body { font-size: 12px; }
 .paint-header {
   display: grid;
   gap: 12px;
@@ -796,7 +797,6 @@ input[type="number"] { touch-action: manipulation; }
   padding: 14px 18px;
   overflow: auto;
   overscroll-behavior: contain;
-  font-size: 12px;
 }
 .paint-preview { height: 58px; border: 1px solid var(--line); border-radius: 6px; }
 .segments.paint-kinds { display: grid; grid-template-columns: 1fr 2fr 1fr 1fr; }

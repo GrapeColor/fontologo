@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=84">
-  <script type="module" src="./app.js?v=88"></script>
+  <link rel="stylesheet" href="./styles.css?v=85">
+  <script type="module" src="./app.js?v=89"></script>
 </head>
 <body>
   <header class="topbar">
@@ -455,17 +455,15 @@
   <dialog id="paint-dialog" aria-labelledby="paint-title">
     <form id="paint-form">
       <header class="paint-header">
-        <h2 id="paint-title" tabindex="-1" autofocus>カラー</h2>
+        <div class="split">
+          <h2 id="paint-title" tabindex="-1" autofocus>カラー</h2>
+          <label class="checkbox-label" id="paint-composite-row" hidden>
+            <input type="checkbox" id="paint-composite" checked disabled>背景テクスチャと合成
+          </label>
+        </div>
         <div class="paint-preview" aria-hidden="true"><span></span></div>
       </header>
       <div class="paint-body">
-        <label class="split paint-row" id="paint-composite-row" hidden>
-          <span>背景合成方法</span>
-          <select id="paint-composite" disabled>
-            <option value="blend">背景と合成</option>
-            <option value="cutout">背景をくり抜く</option>
-          </select>
-        </label>
         <div class="segments paint-kinds" role="radiogroup" aria-label="塗りの種類">
           <label><input type="radio" name="kind" value="solid" checked><span>単色</span></label>
           <label><input type="radio" name="kind" value="gradient"><span>グラデーション</span></label>

@@ -507,7 +507,7 @@ export function createPaintEditor(compositeFields, onApply) {
       const paint = paintByTarget.get(button.dataset.paint);
       const compositeField = compositeFields[button.dataset.paint];
       compositeRow.hidden = composite.disabled = !compositeField;
-      composite.value = compositeField?.value === 'cutout' ? 'cutout' : 'blend';
+      composite.checked = compositeField?.value !== 'cutout';
       const hex = button.dataset.hex;
       const solid = paint.kind === 'solid' ? paint : { hex, alpha: Number(button.dataset.alpha) / 100 };
       const pattern = paint.kind === 'pattern' ? paint : {
@@ -702,14 +702,15 @@ export function createPaintEditor(compositeFields, onApply) {
     const paint = readDraft();
     const paintChanged = !samePaint(paint, paintByTarget.get(name));
     const compositeField = compositeFields[name];
-    const compositeChanged = compositeField && compositeField.value !== composite.value;
+    const compositeValue = composite.checked ? 'blend' : 'cutout';
+    const compositeChanged = compositeField && compositeField.value !== compositeValue;
     dialog.close();
     if (!paintChanged && !compositeChanged) return;
     if (paintChanged) {
       paintByTarget = new Map(paintByTarget).set(name, paint);
       updateButton(target, paint);
     }
-    if (compositeChanged) compositeField.value = composite.value;
+    if (compositeChanged) compositeField.value = compositeValue;
     onApply(name);
   });
   restore(defaults);
