@@ -57,13 +57,33 @@ export function patternPath({ pattern, coverage }) {
   }
 }
 
+export function patternBlurDeviation({ blur = 0, coverage }) {
+  return coverage > 0 && coverage < 100 ? blur / 400 : 0;
+}
+
 export function svgPattern(paint, id, x, y, size = paint.size) {
   const { colors, baseAlpha, inkAlpha, angle = 0 } = paint;
   const transform = angle ? ` patternTransform="rotate(${angle} ${x} ${y})"` : '';
   const inkPath = patternPath(paint);
-  return `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1 1"${transform}>
+  const pattern = `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1 1"${transform}>`;
+  const blur = patternBlurDeviation(paint);
+  if (!blur) return `${pattern}
       <path d="${patternTilePath} ${inkPath}" fill-rule="evenodd" fill="${colors[0]}" fill-opacity="${baseAlpha}"/>
       <path d="${inkPath}" fill="${colors[1]}" fill-opacity="${inkAlpha}" style="mix-blend-mode:plus-lighter"/>
+    </pattern>`;
+  return `<pattern id="${id}-tile" patternUnits="userSpaceOnUse" width="1" height="1">
+      <path d="${inkPath}"/>
+    </pattern>
+    <filter id="${id}-blur" filterUnits="userSpaceOnUse" x="-1" y="-1" width="3" height="3" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="${blur}" result="ink-mask"/>
+      <feFlood flood-color="${colors[1]}" flood-opacity="${inkAlpha}"/>
+      <feComposite in2="ink-mask" operator="in" result="ink"/>
+      <feFlood flood-color="${colors[0]}" flood-opacity="${baseAlpha}"/>
+      <feComposite in2="ink-mask" operator="out"/>
+      <feComposite in2="ink" operator="arithmetic" k2="1" k3="1"/>
+    </filter>
+    ${pattern}
+      <rect x="-1" y="-1" width="3" height="3" fill="url(#${id}-tile)" filter="url(#${id}-blur)"/>
     </pattern>`;
 }
 

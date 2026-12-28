@@ -1,4 +1,4 @@
-import { defaultPatternCoverage, gradientStops, svgPattern } from './paint.js?v=10';
+import { defaultPatternCoverage, gradientStops, svgPattern } from './paint.js?v=11';
 import { bindRangeWheel, bindWheelStep, updateSliderProgress } from './slider.js?v=10';
 
 const rainbowColors = {
@@ -190,6 +190,7 @@ export function createPaintEditor(compositeFields, onApply) {
   const patternAngle = find('pattern-angle');
   const patternSize = find('pattern-size');
   const patternCoverage = find('pattern-coverage');
+  const patternBlur = find('pattern-blur');
   const patternBase = find('pattern-base');
   const patternBaseHex = find('pattern-base-hex');
   const patternBaseAlpha = find('pattern-base-alpha');
@@ -270,8 +271,8 @@ export function createPaintEditor(compositeFields, onApply) {
         }
         if (paint?.kind === 'pattern') {
           const { alpha = 1, baseAlpha = 1, inkAlpha = 1,
-            coverage = defaultPatternCoverage[paint.pattern], angle = 0, ...pattern } = paint;
-          return [name, { ...pattern, baseAlpha: baseAlpha * alpha, inkAlpha: inkAlpha * alpha, coverage, angle }];
+            coverage = defaultPatternCoverage[paint.pattern], angle = 0, blur = 0, ...pattern } = paint;
+          return [name, { ...pattern, baseAlpha: baseAlpha * alpha, inkAlpha: inkAlpha * alpha, coverage, angle, blur }];
         }
         if (paint?.kind === 'gradient') {
           const { kind, gradientType: type = 'linear', transparency = 0, smoothSeam = true, ...gradient } = paint;
@@ -319,6 +320,7 @@ export function createPaintEditor(compositeFields, onApply) {
           inkAlpha: readNumber(patternInkAlpha) / 100,
           coverage: readNumber(patternCoverage),
           angle: readNumber(patternAngle),
+          blur: readNumber(patternBlur),
         };
       case 'image':
         return {
@@ -544,7 +546,7 @@ export function createPaintEditor(compositeFields, onApply) {
       const solid = paint.kind === 'solid' ? paint : { hex, alpha: Number(button.dataset.alpha) / 100 };
       const pattern = paint.kind === 'pattern' ? paint : {
         pattern: 'stripes', size: 32, colors: ['#FFFFFF', '#3158D4'], baseAlpha: 1, inkAlpha: 1,
-        coverage: defaultPatternCoverage.stripes, angle: 0,
+        coverage: defaultPatternCoverage.stripes, angle: 0, blur: 0,
       };
       solidPicker.value = solidHex.value = solid.hex;
       solidAlpha.value = solid.alpha * 100;
@@ -567,6 +569,7 @@ export function createPaintEditor(compositeFields, onApply) {
       patternSize.value = pattern.size;
       patternCoverage.defaultValue = defaultPatternCoverage[pattern.pattern];
       patternCoverage.value = pattern.coverage;
+      patternBlur.value = pattern.blur;
       patternBase.value = patternBaseHex.value = pattern.colors[0].toUpperCase();
       patternInk.value = patternInkHex.value = pattern.colors[1].toUpperCase();
       patternBaseAlpha.value = pattern.baseAlpha * 100;

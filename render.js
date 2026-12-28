@@ -1,4 +1,4 @@
-import { gradientStops, imagePlacement, patternPath, svgPattern } from './paint.js?v=10';
+import { gradientStops, imagePlacement, patternBlurDeviation, patternPath, svgPattern } from './paint.js?v=11';
 
 const autoFontSize = 100;
 const cutoutPaint = { kind: 'solid', hex: '#ffffff', alpha: 1 };
@@ -7,6 +7,7 @@ const effectCanvas = document.createElement('canvas');
 const patternCanvas = document.createElement('canvas');
 patternCanvas.width = patternCanvas.height = 128;
 let inkMeasurement;
+let patternInkCanvas;
 let blurredMaskCanvas;
 let imagePaintCanvas;
 const graphemes = typeof Intl.Segmenter === 'function'
@@ -467,6 +468,32 @@ function drawImagePaint(ctx, paint, { left, top, right, bottom }) {
   ctx.restore();
 }
 
+function blurredPatternInk(path, blur) {
+  const size = patternCanvas.width;
+  if (!patternInkCanvas) {
+    patternInkCanvas = document.createElement('canvas');
+    patternInkCanvas.width = patternInkCanvas.height = size;
+  }
+  const ink = patternInkCanvas.getContext('2d');
+  const repeated = new Path2D();
+  for (let y = -1; y <= 1; y++) {
+    for (let x = -1; x <= 1; x++) {
+      repeated.addPath(path, new DOMMatrix().translateSelf(x, y));
+    }
+  }
+  ink.clearRect(0, 0, size, size);
+  ink.globalCompositeOperation = 'source-over';
+  ink.save();
+  const shift = 3 * size;
+  ink.shadowColor = '#ffffff';
+  ink.shadowBlur = 2 * blur * size;
+  ink.shadowOffsetX = shift;
+  ink.setTransform(size, 0, 0, size, -shift, 0);
+  ink.fill(repeated);
+  ink.restore();
+  return ink;
+}
+
 function fillSurface(ctx, paint, bounds, region = bounds) {
   if (paint.kind === 'image') {
     drawImagePaint(ctx, paint, bounds);
@@ -485,11 +512,23 @@ function fillSurface(ctx, paint, bounds, region = bounds) {
     tile.fillRect(0, 0, 1, 1);
     tile.globalCompositeOperation = 'destination-out';
     tile.globalAlpha = 1;
-    tile.fill(inkPath);
-    tile.globalCompositeOperation = 'lighter';
-    tile.globalAlpha = paint.inkAlpha;
-    tile.fillStyle = paint.colors[1];
-    tile.fill(inkPath);
+    const blur = patternBlurDeviation(paint);
+    if (blur) {
+      const ink = blurredPatternInk(inkPath, blur);
+      tile.drawImage(ink.canvas, 0, 0, 1, 1);
+      ink.globalCompositeOperation = 'source-in';
+      ink.fillStyle = paint.colors[1];
+      ink.fillRect(0, 0, ink.canvas.width, ink.canvas.height);
+      tile.globalCompositeOperation = 'lighter';
+      tile.globalAlpha = paint.inkAlpha;
+      tile.drawImage(ink.canvas, 0, 0, 1, 1);
+    } else {
+      tile.fill(inkPath);
+      tile.globalCompositeOperation = 'lighter';
+      tile.globalAlpha = paint.inkAlpha;
+      tile.fillStyle = paint.colors[1];
+      tile.fill(inkPath);
+    }
     const pattern = ctx.createPattern(patternCanvas, 'repeat');
     const scale = paint.size / patternCanvas.width;
     pattern.setTransform(new DOMMatrix().translateSelf(left, top).rotateSelf(paint.angle ?? 0).scaleSelf(scale));
