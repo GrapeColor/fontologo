@@ -1,9 +1,13 @@
+const shippoLensFraction = Math.PI / 2 - 1;
+
 export const defaultPatternCoverage = {
   stripes: 50,
   dots: 19.635,
   checker: 50,
   grid: 25,
   zigzag: 28,
+  uroko: 50,
+  shippo: 57.08,
 };
 
 const patternTilePath = 'M0 0H1V1H0Z';
@@ -75,7 +79,44 @@ export function patternPath({ pattern, coverage }) {
       const edge = 1 - halfBand;
       return `M0 0H${halfBand}L.5 ${0.5 - halfBand}L${edge} 0H1V${halfBand}L.5 ${0.5 + halfBand}L0 ${halfBand}Z M0 ${edge}L${halfBand} 1H0Z M${edge} 1L1 ${edge}V1Z`;
     }
+    case 'uroko': {
+      const inverse = fraction > 0.5;
+      const halfWidth = Math.sqrt(2 * (inverse ? 1 - fraction : fraction)) / 2;
+      const tip = (1 - 2 * halfWidth) / 3;
+      const base = tip + halfWidth;
+      const y = (row, offset) => inverse ? 1 - row - offset : row + offset;
+      const triangles = `M.5 ${y(0, tip)}L${0.5 + halfWidth} ${y(0, base)}H${0.5 - halfWidth}Z
+        M0 ${y(0.5, tip)}L${halfWidth} ${y(0.5, base)}H0Z
+        M1 ${y(0.5, tip)}V${y(0.5, base)}H${1 - halfWidth}Z`;
+      return inverse ? `${patternTilePath} ${triangles}` : triangles;
+    }
+    case 'shippo': {
+      if (fraction <= shippoLensFraction) {
+        const radius = Math.sqrt(fraction / shippoLensFraction) / 2;
+        const halfChord = radius / 2;
+        const arc = `A${radius} ${radius} 0 0 1`;
+        const lens = (x, y, slope) => {
+          const start = `${x - halfChord} ${y - slope * halfChord}`;
+          return `M${start}${arc} ${x + halfChord} ${y + slope * halfChord}${arc} ${start}Z`;
+        };
+        return `${lens(0.25, 0.25, -1)} ${lens(0.75, 0.25, 1)}
+          ${lens(0.25, 0.75, 1)} ${lens(0.75, 0.75, -1)}`;
+      }
+      const radius = Math.sqrt((1 - fraction) / (1 - shippoLensFraction)) / 2;
+      const edge = 1 - radius;
+      const near = 0.5 - radius;
+      const far = 0.5 + radius;
+      const arc = `A${radius} ${radius} 0 0 1`;
+      return `${patternTilePath}
+        M.5 ${near}${arc} ${near} .5${arc} .5 ${far}${arc} ${far} .5${arc} .5 ${near}Z
+        M0 0V${radius}${arc} ${radius} 0Z M1 0H${edge}${arc} 1 ${radius}Z
+        M1 1V${edge}${arc} ${edge} 1Z M0 1H${radius}${arc} 0 ${edge}Z`;
+    }
   }
+}
+
+export function patternTileHeightRatio({ pattern }) {
+  return pattern === 'uroko' ? Math.sqrt(3) : 1;
 }
 
 export function patternRotation({ pattern, angle = 0 }) {
@@ -91,7 +132,8 @@ export function svgPattern(paint, id, x, y, size = paint.size) {
   const angle = patternRotation(paint);
   const transform = angle ? ` patternTransform="rotate(${angle} ${x} ${y})"` : '';
   const inkPath = patternPath(paint);
-  const pattern = `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${x}" y="${y}" width="${size}" height="${size}" viewBox="0 0 1 1"${transform}>`;
+  const heightRatio = patternTileHeightRatio(paint);
+  const pattern = `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${x}" y="${y}" width="${size}" height="${size * heightRatio}" viewBox="0 0 1 1" preserveAspectRatio="none"${transform}>`;
   const blur = patternBlurDeviation(paint);
   if (!blur) return `${pattern}
       <path d="${patternTilePath} ${inkPath}" fill-rule="evenodd" fill="${colors[0]}" fill-opacity="${baseAlpha}"/>
@@ -101,7 +143,7 @@ export function svgPattern(paint, id, x, y, size = paint.size) {
       <path d="${inkPath}"/>
     </pattern>
     <filter id="${id}-blur" filterUnits="userSpaceOnUse" x="-1" y="-1" width="3" height="3" color-interpolation-filters="sRGB">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="${blur}" result="ink-mask"/>
+      <feGaussianBlur in="SourceAlpha" stdDeviation="${blur} ${blur / heightRatio}" result="ink-mask"/>
       <feFlood flood-color="${colors[1]}" flood-opacity="${inkAlpha}"/>
       <feComposite in2="ink-mask" operator="in" result="ink"/>
       <feFlood flood-color="${colors[0]}" flood-opacity="${baseAlpha}"/>

@@ -1,4 +1,4 @@
-import { gradientStops, imagePlacement, patternBlurDeviation, patternPath, patternRotation, svgPattern } from './paint.js?v=13';
+import { gradientStops, imagePlacement, patternBlurDeviation, patternPath, patternRotation, patternTileHeightRatio, svgPattern } from './paint.js?v=15';
 
 const autoFontSize = 100;
 const cutoutPaint = { kind: 'solid', hex: '#ffffff', alpha: 1 };
@@ -469,11 +469,12 @@ function drawImagePaint(ctx, paint, { left, top, right, bottom }) {
 }
 
 function blurredPatternInk(path, blur) {
-  const size = patternCanvas.width;
+  const { width, height } = patternCanvas;
   if (!patternInkCanvas) {
     patternInkCanvas = document.createElement('canvas');
-    patternInkCanvas.width = patternInkCanvas.height = size;
+    patternInkCanvas.width = width;
   }
+  if (patternInkCanvas.height !== height) patternInkCanvas.height = height;
   const ink = patternInkCanvas.getContext('2d');
   const repeated = new Path2D();
   for (let y = -1; y <= 1; y++) {
@@ -481,14 +482,14 @@ function blurredPatternInk(path, blur) {
       repeated.addPath(path, new DOMMatrix().translateSelf(x, y));
     }
   }
-  ink.clearRect(0, 0, size, size);
+  ink.clearRect(0, 0, width, height);
   ink.globalCompositeOperation = 'source-over';
   ink.save();
-  const shift = 3 * size;
+  const shift = 3 * width;
   ink.shadowColor = '#ffffff';
-  ink.shadowBlur = 2 * blur * size;
+  ink.shadowBlur = 2 * blur * width;
   ink.shadowOffsetX = shift;
-  ink.setTransform(size, 0, 0, size, -shift, 0);
+  ink.setTransform(width, 0, 0, height, -shift, 0);
   ink.fill(repeated);
   ink.restore();
   return ink;
@@ -502,8 +503,12 @@ function fillSurface(ctx, paint, bounds, region = bounds) {
   const { left, top } = bounds;
   ctx.globalAlpha = paint.alpha ?? 1;
   if (paint.kind === 'pattern') {
+    const width = patternCanvas.width;
+    const heightRatio = patternTileHeightRatio(paint);
+    const height = Math.round(width * heightRatio);
+    if (patternCanvas.height !== height) patternCanvas.height = height;
     const tile = patternCanvas.getContext('2d');
-    tile.setTransform(patternCanvas.width, 0, 0, patternCanvas.height, 0, 0);
+    tile.setTransform(width, 0, 0, height, 0, 0);
     tile.clearRect(0, 0, 1, 1);
     const inkPath = new Path2D(patternPath(paint));
     tile.globalCompositeOperation = 'source-over';
@@ -530,8 +535,9 @@ function fillSurface(ctx, paint, bounds, region = bounds) {
       tile.fill(inkPath);
     }
     const pattern = ctx.createPattern(patternCanvas, 'repeat');
-    const scale = paint.size / patternCanvas.width;
-    pattern.setTransform(new DOMMatrix().translateSelf(left, top).rotateSelf(patternRotation(paint)).scaleSelf(scale));
+    const scaleX = paint.size / width;
+    const scaleY = paint.size * heightRatio / height;
+    pattern.setTransform(new DOMMatrix().translateSelf(left, top).rotateSelf(patternRotation(paint)).scaleSelf(scaleX, scaleY));
     ctx.fillStyle = pattern;
   } else {
     ctx.fillStyle = paint.kind === 'solid' ? paint.hex : canvasGradient(ctx, paint, surfaceGradientGeometry(paint, bounds));
