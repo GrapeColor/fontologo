@@ -982,7 +982,11 @@ zoomInput.addEventListener('keydown', (event) => {
   }
 });
 fitButton.addEventListener('click', () => setZoom(null));
-viewport.addEventListener('dblclick', () => setZoom(null));
+viewport.addEventListener('dblclick', () => {
+  const centered = Math.abs(viewport.scrollLeft - previewCenterX) < 1 &&
+    Math.abs(viewport.scrollTop - previewCenterY) < 1;
+  setZoom(manualZoom === null && centered ? 100 : null);
+});
 find('reset').addEventListener('click', () => {
   cancelFontLoad();
   fonts = noCustomFonts;
