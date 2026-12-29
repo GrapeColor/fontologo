@@ -163,7 +163,7 @@ async function loadUrlImage(value) {
   }
 }
 
-export function createPaintEditor(compositeFields, onApply) {
+export function createPaintEditor({ compositeFields, foregroundAlphaFields }, onApply) {
   const find = id => document.getElementById(id);
   const dialog = find('paint-dialog');
   const form = find('paint-form');
@@ -173,6 +173,7 @@ export function createPaintEditor(compositeFields, onApply) {
   const submit = form.querySelector('[type="submit"]');
   const compositeRow = find('paint-composite-row');
   const composite = find('paint-composite');
+  const linkForegroundAlpha = find('paint-link-foreground-alpha');
   const solidPicker = find('solid-picker');
   const solidHex = find('solid-hex');
   const solidAlpha = find('solid-alpha');
@@ -557,6 +558,9 @@ export function createPaintEditor(compositeFields, onApply) {
       const compositeField = compositeFields[button.dataset.paint];
       compositeRow.hidden = composite.disabled = !compositeField;
       composite.checked = compositeField?.value !== 'cutout';
+      const foregroundAlphaField = foregroundAlphaFields[button.dataset.paint];
+      linkForegroundAlpha.parentElement.hidden = linkForegroundAlpha.disabled = !foregroundAlphaField;
+      linkForegroundAlpha.checked = foregroundAlphaField?.checked ?? false;
       const hex = button.dataset.hex;
       const solid = paint.kind === 'solid' ? paint : { hex, alpha: Number(button.dataset.alpha) / 100 };
       const pattern = paint.kind === 'pattern' ? paint : {
@@ -768,13 +772,16 @@ export function createPaintEditor(compositeFields, onApply) {
     const compositeField = compositeFields[name];
     const compositeValue = composite.checked ? 'blend' : 'cutout';
     const compositeChanged = compositeField && compositeField.value !== compositeValue;
+    const foregroundAlphaField = foregroundAlphaFields[name];
+    const foregroundAlphaChanged = foregroundAlphaField && foregroundAlphaField.checked !== linkForegroundAlpha.checked;
     dialog.close();
-    if (!paintChanged && !compositeChanged) return;
+    if (!paintChanged && !compositeChanged && !foregroundAlphaChanged) return;
     if (paintChanged) {
       paintByTarget = new Map(paintByTarget).set(name, paint);
       updateButton(target, paint);
     }
     if (compositeChanged) compositeField.value = compositeValue;
+    if (foregroundAlphaChanged) foregroundAlphaField.checked = linkForegroundAlpha.checked;
     onApply(name);
   });
   restore(defaults);

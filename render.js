@@ -14,7 +14,7 @@ const graphemes = typeof Intl.Segmenter === 'function'
   ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
   : null;
 
-function textEffects({ outline, shadow, flipHorizontal, flipVertical }) {
+function textEffects({ outline, shadow, foreground, flipHorizontal, flipVertical }) {
   const effects = [];
   if (shadow && (shadow.composite === 'cutout' || visiblePaint(shadow.paint))) {
     effects.push({ ...shadow, fill: true });
@@ -22,9 +22,9 @@ function textEffects({ outline, shadow, flipHorizontal, flipVertical }) {
   if (outline?.size > 0 && (outline.composite === 'cutout' || visiblePaint(outline.paint))) {
     effects.push({ ...outline, fill: false, offsetX: 0, offsetY: 0 });
   }
-  if (flipHorizontal || flipVertical) {
-    for (const effect of effects) {
-      if (!isLinearGradient(effect.paint)) continue;
+  for (const effect of effects) {
+    if (effect.linkForegroundAlpha !== false) effect.foregroundMaskPaint = foreground;
+    if ((flipHorizontal || flipVertical) && isLinearGradient(effect.paint)) {
       const angle = flipVertical ? 180 - effect.paint.angle : effect.paint.angle;
       effect.paint = { ...effect.paint, angle: flipHorizontal ? -angle : angle };
     }
@@ -578,7 +578,9 @@ function effectBounds(geometry, effect) {
   return { left: centerX - width, right: centerX + width, top: centerY - height, bottom: centerY + height };
 }
 
-function effectTexture(geometry, effect, paint, bounds) {
+function effectTexture(geometry, effect, bounds) {
+  const paint = effect.foregroundMaskPaint;
+  if (!paint) return null;
   if (paint.kind === 'solid' && paint.alpha === 1) return null;
   if (paint.kind === 'pattern' && paint.baseAlpha === 1 && paint.inkAlpha === 1) return null;
   if (paint.kind === 'gradient' && (paint.opacity ?? 100) === 100 && paint.stops.every(stop => stop.alpha === 1)) return null;
@@ -680,12 +682,12 @@ function maskImagePaint(mask, paint, bounds, transform) {
   return imagePaintCanvas;
 }
 
-function drawEffect(ctx, geometry, effect, ratioX, ratioY, { foreground, decorationPaint = 'all' } = {}) {
-  if (foreground && !visiblePaint(foreground)) return;
+function drawEffect(ctx, geometry, effect, ratioX, ratioY, { decorationPaint = 'all' } = {}) {
+  const { paint, foregroundMaskPaint } = effect;
+  if (foregroundMaskPaint && !visiblePaint(foregroundMaskPaint)) return;
   const { canvas } = ctx;
   const bounds = effectBounds(geometry, effect);
-  const texture = foreground && effectTexture(geometry, effect, foreground, bounds);
-  const { paint } = effect;
+  const texture = effectTexture(geometry, effect, bounds);
   const solid = paint.kind === 'solid' ? paint : null;
   const blur = effect.blur * Math.sqrt(ratioX * ratioY);
   const halo = Math.ceil(3 * blur) + 2;
@@ -804,7 +806,7 @@ export function drawLogo(canvas, design, geometry) {
     ctx.globalCompositeOperation = 'destination-out';
     for (const effect of geometry.effects) {
       if (effect.composite === 'cutout') {
-        drawEffect(ctx, geometry, { ...effect, paint: cutoutPaint }, ratioX, ratioY, { foreground });
+        drawEffect(ctx, geometry, { ...effect, paint: cutoutPaint }, ratioX, ratioY);
       }
     }
     if (foregroundComposite === 'cutout') {
@@ -813,7 +815,7 @@ export function drawLogo(canvas, design, geometry) {
     ctx.restore();
   }
   for (const effect of geometry.effects) {
-    if (visiblePaint(effect.paint)) drawEffect(ctx, geometry, effect, ratioX, ratioY, { foreground });
+    if (visiblePaint(effect.paint)) drawEffect(ctx, geometry, effect, ratioX, ratioY);
   }
   if (projection) {
     const { a, b, c, d, e, f } = projection;
@@ -1016,15 +1018,15 @@ ${definitions.join('')}  </defs>
     </filter>\n`;
   }).join('');
   const effectLayers = effects.map((effect, index) => {
-    if (!visiblePaint(foreground)) return '';
+    const { paint, foregroundMaskPaint } = effect;
+    if (foregroundMaskPaint && !visiblePaint(foregroundMaskPaint)) return '';
     const filter = effect.blur ? ` filter="url(#effect-${index})"` : '';
     const offset = `translate(${effect.offsetX} ${effect.offsetY})`;
-    const { paint } = effect;
     const solid = paint.kind === 'solid' ? paint : null;
     const bounds = effectBounds(geometry, effect);
     const halo = Math.ceil(3 * effect.blur) + 2;
     const region = { left: -halo, top: -halo, right: width + halo, bottom: height + halo };
-    const texture = effectTexture(geometry, effect, foreground, bounds);
+    const texture = effectTexture(geometry, effect, bounds);
     let mask = '';
     if (texture) {
       const id = `effect-texture-${index}`;

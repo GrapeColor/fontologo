@@ -798,6 +798,8 @@ input[type="number"] { touch-action: manipulation; }
   gap: 12px;
   border-bottom: 1px solid var(--line);
 }
+.paint-header > .split { flex-wrap: wrap; }
+.paint-header .checkbox-label { white-space: nowrap; }
 .paint-header h2 { font-size: 17px; }
 .paint-header h2:focus { outline: none; }
 .paint-body {

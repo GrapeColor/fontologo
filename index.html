@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=92">
-  <script type="module" src="./app.js?v=115"></script>
+  <link rel="stylesheet" href="./styles.css?v=93">
+  <script type="module" src="./app.js?v=116"></script>
 </head>
 <body>
   <header class="topbar">
@@ -73,6 +73,8 @@
         <input type="hidden" name="foregroundComposite" value="blend">
         <input type="hidden" name="outlineComposite" value="blend">
         <input type="hidden" name="shadowComposite" value="blend">
+        <input type="checkbox" name="outlineLinkForegroundAlpha" checked hidden>
+        <input type="checkbox" name="shadowLinkForegroundAlpha" checked hidden>
         <section class="panel output-panel" aria-labelledby="export-title">
           <div class="split">
             <h3 id="export-title">出力形式</h3>
@@ -455,9 +457,14 @@
       <header class="paint-header">
         <div class="split">
           <h2 id="paint-title" tabindex="-1" autofocus>カラー</h2>
-          <label class="checkbox-label" id="paint-composite-row" hidden>
-            <input type="checkbox" id="paint-composite" checked disabled>背景テクスチャと合成
-          </label>
+          <div class="split">
+            <label class="checkbox-label" id="paint-composite-row" hidden>
+              <input type="checkbox" id="paint-composite" checked disabled>背景と合成
+            </label>
+            <label class="checkbox-label" hidden>
+              <input type="checkbox" id="paint-link-foreground-alpha" disabled>文字透過と連動
+            </label>
+          </div>
         </div>
         <div class="paint-preview" aria-hidden="true"><span></span></div>
       </header>

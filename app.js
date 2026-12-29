@@ -1,7 +1,7 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=3';
 import { createFontPicker } from './font-picker.js?v=11';
-import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=40';
-import { createPaintEditor } from './paint-editor.js?v=62';
+import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=41';
+import { createPaintEditor } from './paint-editor.js?v=63';
 import { openAssets, readPreference, writePreference } from './settings.js';
 import { bindRangeWheel, bindWheelStep, enableNumberSliders, stepSliderValue, updateSliderProgress } from './slider.js?v=10';
 
@@ -62,8 +62,9 @@ const historyLimit = 50;
 const historyMergeInterval = 5000;
 const textEffects = ['outline', 'shadow'];
 const compositeFields = Object.fromEntries(['foreground', ...textEffects].map(name => [name, fields[name + 'Composite']]));
+const foregroundAlphaFields = Object.fromEntries(textEffects.map(name => [name, fields[name + 'LinkForegroundAlpha']]));
 const emojiPreset = { format: 'png', layoutMode: 'image', width: 128, height: 128, rasterScale: 4 };
-const paints = createPaintEditor(compositeFields, (name) => {
+const paints = createPaintEditor({ compositeFields, foregroundAlphaFields }, (name) => {
   recordEdit('paint:' + name);
   refreshPreview();
 });
@@ -434,6 +435,7 @@ function readEffect(name) {
   return {
     paint: paints.read(name),
     composite: compositeFields[name].value,
+    linkForegroundAlpha: foregroundAlphaFields[name].checked,
     size: readNumber(name + 'Size'),
     blur: readNumber(name + 'Blur'),
   };
