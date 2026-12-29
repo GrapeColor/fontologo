@@ -153,23 +153,6 @@
                 </div>
               </div>
             </div>
-            <details id="type-advanced" class="advanced-settings">
-              <summary>詳細</summary>
-              <div class="panel-content">
-                <div class="metrics">
-                  <div class="metric">
-                    <label for="spacing">文字間</label>
-                    <input type="range" data-target="spacing" min="-0.2" max="0.5" step="0.01" value="0" aria-label="文字間のスライダー">
-                    <div class="unit"><input id="spacing" name="spacing" type="number" step="0.01" value="0" required><span>em</span></div>
-                  </div>
-                  <div class="metric">
-                    <label for="line-height">行間</label>
-                    <input type="range" data-target="line-height" min="0.5" max="3" step="0.01" value="0.95" aria-label="行間のスライダー">
-                    <div class="unit"><input id="line-height" name="lineHeight" type="number" step="0.01" value="0.95" required><span>em</span></div>
-                  </div>
-                </div>
-              </div>
-            </details>
           </div>
         </details>
         <details id="text-panel" class="panel" aria-labelledby="text-title" open>
@@ -329,42 +312,51 @@
               </div>
               <fieldset class="layout-fields" data-padding-mode="all" aria-labelledby="padding-title" disabled hidden>
                 <label class="split" for="padding">全方向
-                  <span class="unit layout-size"><input id="padding" name="padding" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                  <span class="unit layout-size"><input id="padding" name="padding" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
                 </label>
               </fieldset>
               <fieldset class="pair layout-fields" data-padding-mode="axes" aria-labelledby="padding-title" disabled hidden>
                 <label for="padding-horizontal">横（左右）
-                  <span class="unit"><input id="padding-horizontal" name="paddingHorizontal" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                  <span class="unit"><input id="padding-horizontal" name="paddingHorizontal" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
                 </label>
                 <label for="padding-vertical">縦（上下）
-                  <span class="unit"><input id="padding-vertical" name="paddingVertical" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                  <span class="unit"><input id="padding-vertical" name="paddingVertical" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
                 </label>
               </fieldset>
               <fieldset class="pair layout-fields" data-padding-mode="sides" aria-labelledby="padding-title" disabled hidden>
                 <label for="padding-left">左
-                  <span class="unit"><input id="padding-left" name="paddingLeft" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                  <span class="unit"><input id="padding-left" name="paddingLeft" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
                 </label>
                 <label for="padding-right">右
-                  <span class="unit"><input id="padding-right" name="paddingRight" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                  <span class="unit"><input id="padding-right" name="paddingRight" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
                 </label>
                 <label for="padding-top">上
-                  <span class="unit"><input id="padding-top" name="paddingTop" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                  <span class="unit"><input id="padding-top" name="paddingTop" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
                 </label>
                 <label for="padding-bottom">下
-                  <span class="unit"><input id="padding-bottom" name="paddingBottom" type="number" min="-1000000" max="1000000" step="any" value="32" required><span>px</span></span>
+                  <span class="unit"><input id="padding-bottom" name="paddingBottom" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
                 </label>
               </fieldset>
             </fieldset>
             <details id="layout-advanced" class="advanced-settings">
               <summary>詳細</summary>
               <div class="panel-content">
-                <div class="pair">
-                  <label for="text-offset-x">横オフセット
-                    <span class="unit"><input id="text-offset-x" name="textOffsetX" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
-                  </label>
-                  <label for="text-offset-y">縦オフセット
-                    <span class="unit"><input id="text-offset-y" name="textOffsetY" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
-                  </label>
+                <div class="metrics">
+                  <div class="metric">
+                    <label for="spacing">文字間</label>
+                    <input type="range" data-target="spacing" min="-0.2" max="0.5" step="0.01" value="0" aria-label="文字間のスライダー">
+                    <div class="unit"><input id="spacing" name="spacing" type="number" step="0.01" value="0" required><span>em</span></div>
+                  </div>
+                  <div class="metric">
+                    <label for="line-height">行間</label>
+                    <input type="range" data-target="line-height" min="0.5" max="3" step="0.01" value="0.95" aria-label="行間のスライダー">
+                    <div class="unit"><input id="line-height" name="lineHeight" type="number" step="0.01" value="0.95" required><span>em</span></div>
+                  </div>
+                </div>
+                <div class="metric">
+                  <label for="rotation">傾き</label>
+                  <input type="range" min="-180" max="180" step="1" value="0" data-target="rotation" aria-label="傾きの角度">
+                  <span class="unit"><input id="rotation" name="rotation" type="number" min="-180" max="180" step="any" value="0" required><span>°</span></span>
                 </div>
                 <div class="metric">
                   <label id="stretch-label" for="stretch">横・縦比</label>
@@ -378,10 +370,12 @@
                     <input id="layout-stretch" type="text" aria-labelledby="stretch-label" readonly><span>%</span>
                   </div>
                 </div>
-                <div class="metric">
-                  <label for="rotation">傾き</label>
-                  <input type="range" min="-180" max="180" step="1" value="0" data-target="rotation" aria-label="傾きの角度">
-                  <span class="unit"><input id="rotation" name="rotation" type="number" min="-180" max="180" step="any" value="0" required><span>°</span></span>
+                <div class="pair">
+                  <label for="text-offset-x">横オフセット
+                    <span class="unit"><input id="text-offset-x" name="textOffsetX" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
+                  </label>
+                  <label for="text-offset-y">縦オフセット
+                    <span class="unit"><input id="text-offset-y" name="textOffsetY" type="number" min="-1000000" max="1000000" step="any" value="0" required><span>px</span></span>
                 </div>
                 <div class="pair">
                   <label class="checkbox-label"><input type="checkbox" name="flipHorizontal">左右反転</label>
