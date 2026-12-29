@@ -516,10 +516,12 @@ function render(syncZoom = false, centerPreview = false) {
   const offsetY = centerPreview ? 0 : viewport.scrollTop - previewCenterY;
   const fitting = manualZoom === null;
   fitButton.setAttribute('aria-pressed', String(fitting));
-  const gutter = parseFloat(getComputedStyle(viewport).getPropertyValue('--preview-gutter')) * 2;
+  const viewportStyle = getComputedStyle(viewport);
+  const gutter = parseFloat(viewportStyle.getPropertyValue('--preview-gutter')) * 2;
+  const fitHeight = viewport.clientHeight - parseFloat(viewportStyle.paddingTop) - parseFloat(viewportStyle.paddingBottom);
   const fit = Math.min(
     Math.max(1, viewport.clientWidth - gutter) / width,
-    Math.max(1, viewport.clientHeight - gutter) / height,
+    Math.max(1, fitHeight - gutter) / height,
   );
   maxZoom = 100 * 10_000_000 / Math.max(width, height);
   displayedZoom = fitting ? fit * 100 : Math.min(manualZoom, maxZoom);

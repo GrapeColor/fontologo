@@ -268,7 +268,7 @@ button:disabled { cursor: wait; opacity: .65; }
   user-select: none;
   cursor: grab;
 }
-.stage:has(#fit[aria-pressed="true"]) .viewport { inset: var(--preview-fit-top) 0 var(--preview-fit-bottom); }
+.stage:has(#fit[aria-pressed="true"]) .viewport { padding-block: var(--preview-fit-top) var(--preview-fit-bottom); }
 .viewport.is-dragging { cursor: grabbing; }
 .canvas-area {
   min-height: 100%;
