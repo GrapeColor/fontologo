@@ -9,7 +9,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/app-icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon-180.png">
   <link rel="stylesheet" href="./styles.css?v=94">
-  <script type="module" src="./app.js?v=119"></script>
+  <script type="module" src="./app.js?v=120"></script>
 </head>
 <body>
   <header class="topbar">
@@ -21,7 +21,7 @@
       <button type="button" id="theme" class="ghost theme-toggle" aria-label="ダークテーマ" aria-pressed="false" data-tooltip="ダークテーマに切り替え">
         <span class="theme-icon" aria-hidden="true"></span>
       </button>
-      <button type="button" id="reset" class="ghost" aria-label="クリア">
+      <button type="button" id="reset" class="ghost" aria-label="クリア" aria-keyshortcuts="Control+N">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
           <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>
         </svg>
@@ -40,7 +40,7 @@
         </svg>
         <span class="copy-label">コピー</span>
       </button>
-      <button type="submit" form="editor" id="save" class="primary" aria-label="保存">
+      <button type="submit" form="editor" id="save" class="primary" aria-label="保存" aria-keyshortcuts="Control+S">
         <span class="download-icon" aria-hidden="true"></span><span class="download-label">保存</span>
       </button>
     </div>

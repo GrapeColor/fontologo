@@ -41,6 +41,7 @@ const fitButton = find('fit');
 const minZoom = 0.001;
 const previewPointers = new Map();
 const fontUrl = find('font-url');
+const resetButton = find('reset');
 const undoButton = find('undo');
 const redoButton = find('redo');
 const copyButton = find('copy');
@@ -810,10 +811,17 @@ form.addEventListener('beforeinput', (event) => {
 undoButton.addEventListener('click', () => moveHistory(-1));
 redoButton.addEventListener('click', () => moveHistory(1));
 document.addEventListener('keydown', (event) => {
-  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey || editingFontSearch(event)) return;
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return;
   if ((!event.ctrlKey && !event.metaKey) || paintDialog.open) return;
-  if (!form.contains(event.target) && event.target.matches?.('input, textarea, [contenteditable]')) return;
   const key = event.key.toLowerCase();
+  if (event.ctrlKey && !event.metaKey && !event.shiftKey && (key === 's' || key === 'n')) {
+    event.preventDefault();
+    if (!event.repeat && !form.inert) (key === 's' ? saveButton : resetButton).click();
+    return;
+  }
+
+  if (editingFontSearch(event)) return;
+  if (!form.contains(event.target) && event.target.matches?.('input, textarea, [contenteditable]')) return;
   if (key !== 'z' && (key !== 'y' || event.shiftKey)) return;
   event.preventDefault();
   moveHistory(key === 'y' || event.shiftKey ? 1 : -1);
@@ -989,7 +997,7 @@ viewport.addEventListener('dblclick', () => {
     Math.abs(viewport.scrollTop - previewCenterY) < 1;
   setZoom(manualZoom === null && centered ? 100 : null);
 });
-find('reset').addEventListener('click', () => {
+resetButton.addEventListener('click', () => {
   cancelFontLoad();
   fonts = noCustomFonts;
   manualLayoutMode = undefined;
@@ -1117,7 +1125,7 @@ copyButton.addEventListener('click', () => {
   if (form.reportValidity()) exportImage('copy');
 });
 
-const editingAreas = [form, viewport.closest('.preview'), find('reset').parentElement];
+const editingAreas = [form, viewport.closest('.preview'), resetButton.parentElement];
 editingAreas.forEach(area => { area.inert = true; });
 setInspectorOpen(readPreference('inspector-open') !== false);
 restorePreferences();
