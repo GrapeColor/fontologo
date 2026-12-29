@@ -1,6 +1,6 @@
 import { loadLogoFont, releaseLogoFont, restoreLogoFont } from './fonts.js?v=3';
 import { createFontPicker } from './font-picker.js?v=11';
-import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=41';
+import { layoutLogo, drawLogo, createLogoSvg } from './render.js?v=42';
 import { createPaintEditor } from './paint-editor.js?v=63';
 import { openAssets, readPreference, writePreference } from './settings.js';
 import { bindRangeWheel, bindWheelStep, enableNumberSliders, stepSliderValue, updateSliderProgress } from './slider.js?v=10';

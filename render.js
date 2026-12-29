@@ -20,7 +20,7 @@ function textEffects({ outline, shadow, foreground, flipHorizontal, flipVertical
     effects.push({ ...shadow, fill: true });
   }
   if (outline?.size > 0 && (outline.composite === 'cutout' || visiblePaint(outline.paint))) {
-    effects.push({ ...outline, fill: false, offsetX: 0, offsetY: 0 });
+    effects.push({ ...outline, fill: false, outerOnly: outline.linkForegroundAlpha === false, offsetX: 0, offsetY: 0 });
   }
   for (const effect of effects) {
     if (effect.linkForegroundAlpha !== false) effect.foregroundMaskPaint = foreground;
@@ -643,7 +643,7 @@ function paintText(ctx, geometry, color, { fill, strokeWidth = 0, gradientBounds
   }
 }
 
-function blurMask(source, blur) {
+function blurMask(source, blur, color = '#ffffff') {
   blurredMaskCanvas ??= document.createElement('canvas');
   const { width, height } = source;
   if (blurredMaskCanvas.width !== width) blurredMaskCanvas.width = width;
@@ -651,11 +651,16 @@ function blurMask(source, blur) {
   const ctx = blurredMaskCanvas.getContext('2d');
   ctx.clearRect(0, 0, width, height);
   ctx.save();
-  const shift = width + 1;
-  ctx.shadowColor = '#ffffff';
-  ctx.shadowBlur = 2 * blur;
-  ctx.shadowOffsetX = shift;
-  ctx.drawImage(source, -shift, 0);
+  if ('filter' in ctx) {
+    ctx.filter = `blur(${blur}px)`;
+    ctx.drawImage(source, 0, 0);
+  } else {
+    const shift = width + 1;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 2 * blur;
+    ctx.shadowOffsetX = shift;
+    ctx.drawImage(source, -shift, 0);
+  }
   ctx.restore();
   return ctx;
 }
@@ -683,7 +688,7 @@ function maskImagePaint(mask, paint, bounds, transform) {
 }
 
 function drawEffect(ctx, geometry, effect, ratioX, ratioY, { decorationPaint = 'all' } = {}) {
-  const { paint, foregroundMaskPaint } = effect;
+  const { paint, foregroundMaskPaint, outerOnly } = effect;
   if (foregroundMaskPaint && !visiblePaint(foregroundMaskPaint)) return;
   const { canvas } = ctx;
   const bounds = effectBounds(geometry, effect);
@@ -692,8 +697,8 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY, { decorationPaint = '
   const blur = effect.blur * Math.sqrt(ratioX * ratioY);
   const halo = Math.ceil(3 * blur) + 2;
   const blurPaintMask = blur > 0 && !('filter' in ctx)
-    && (!solid || ctx.globalCompositeOperation === 'destination-out');
-  const padding = blurPaintMask ? halo : 2;
+    && (outerOnly || !solid || ctx.globalCompositeOperation === 'destination-out');
+  const padding = blurPaintMask || outerOnly ? halo : 2;
   const left = Math.max(-halo, Math.floor(bounds.left * ratioX) - padding);
   const right = Math.min(canvas.width + halo, Math.ceil(bounds.right * ratioX) + padding);
   const top = Math.max(-halo, Math.floor(bounds.top * ratioY) - padding);
@@ -720,6 +725,7 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY, { decorationPaint = '
     layer.transform(a, b, c, d, e, f);
   }
   layer.translate(effect.offsetX, effect.offsetY);
+  const shapeTransform = outerOnly ? layer.getTransform() : null;
   paintText(layer, geometry, solid?.hex ?? '#ffffff', {
     fill: effect.fill,
     strokeWidth: 2 * effect.size,
@@ -740,7 +746,8 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY, { decorationPaint = '
     layer.restore();
   }
 
-  const mask = blurPaintMask ? blurMask(effectCanvas, blur * Math.sqrt(sampleX * sampleY)) : layer;
+  const sampledBlur = blur * Math.sqrt(sampleX * sampleY);
+  const mask = blurPaintMask ? blurMask(effectCanvas, sampledBlur, solid?.hex) : layer;
   let colored = mask.canvas;
   if (paint.kind === 'image') {
     const paintBounds = blurPaintMask ? {
@@ -755,12 +762,23 @@ function drawEffect(ctx, geometry, effect, ratioX, ratioY, { decorationPaint = '
     fillSurface(mask, paint, bounds, region);
     mask.restore();
   }
+  if (outerOnly) {
+    const outline = blur > 0 && !blurPaintMask
+      ? blurMask(colored, sampledBlur)
+      : colored.getContext('2d');
+    outline.save();
+    outline.setTransform(shapeTransform);
+    outline.globalCompositeOperation = 'destination-out';
+    paintText(outline, geometry, '#ffffff', { fill: true, decorationPaint });
+    outline.restore();
+    colored = outline.canvas;
+  }
 
   ctx.save();
   ctx.resetTransform();
   ctx.globalAlpha = solid?.alpha ?? 1;
   let drawX = left;
-  if (blur > 0) {
+  if (blur > 0 && !outerOnly) {
     if ('filter' in ctx) {
       ctx.filter = `blur(${blur}px)`;
     } else if (solid && !blurPaintMask) {
@@ -1018,7 +1036,7 @@ ${definitions.join('')}  </defs>
     </filter>\n`;
   }).join('');
   const effectLayers = effects.map((effect, index) => {
-    const { paint, foregroundMaskPaint } = effect;
+    const { paint, foregroundMaskPaint, outerOnly } = effect;
     if (foregroundMaskPaint && !visiblePaint(foregroundMaskPaint)) return '';
     const filter = effect.blur ? ` filter="url(#effect-${index})"` : '';
     const offset = `translate(${effect.offsetX} ${effect.offsetY})`;
@@ -1037,25 +1055,35 @@ ${definitions.join('')}  </defs>
       mask = ` mask="url(#mask-${id})"`;
     }
     const placement = `transform="${projectedTransform}${offset} ${transform}"`;
-    function effectShape(color) {
-      const stroke = effect.size
-        ? ` stroke="${color}" stroke-width="${coordinate(2 * effect.size / scale)}" stroke-linejoin="round"`
+    function effectShape(color, { fill = effect.fill, size = effect.size } = {}) {
+      const stroke = size
+        ? ` stroke="${color}" stroke-width="${coordinate(2 * size / scale)}" stroke-linejoin="round"`
         : '';
-      const fillColor = effect.fill ? color : 'none';
+      const fillColor = fill ? color : 'none';
       const paintOverride = scaledGradient ? ` style="--line-paint:${fillColor}"` : '';
       const attributes = `fill="${fillColor}"${stroke}${paintOverride}`;
       return `<use href="#logo-text" ${placement} ${attributes}/>` + drawnDecorations.map(({ kind }) =>
         decorationShape(kind, placement, attributes)).join('');
     }
+    let outlineMask = '';
+    if (outerOnly) {
+      const id = `mask-outline-${index}`;
+      const extent = svgRegion(region);
+      definitions.push(`    <mask id="${id}" maskUnits="userSpaceOnUse" ${extent}>
+      <rect ${extent} fill="#ffffff"/>
+      ${effectShape('#000000', { fill: true, size: 0 })}
+    </mask>\n`);
+      outlineMask = ` mask="url(#${id})"`;
+    }
     const maskEffect = layer => mask ? `<g${mask}>${layer}</g>` : layer;
     if (canCutBackground && effect.composite === 'cutout') {
-      backgroundCutouts.push(`<g${filter}>${maskEffect(effectShape(cutoutPaint.hex))}</g>`);
+      backgroundCutouts.push(`<g${filter}${outlineMask}>${maskEffect(effectShape(cutoutPaint.hex))}</g>`);
     }
     if (!visiblePaint(paint)) return '';
     const layer = solid
       ? `<g opacity="${solid.alpha}">${effectShape(solid.hex)}</g>`
       : svgMaskedPaint(paint, `effect-${index}`, effectShape('#ffffff'), bounds, region);
-    return `  <g${filter}>
+    return `  <g${filter}${outlineMask}>
     ${maskEffect(layer)}
   </g>
 `;
